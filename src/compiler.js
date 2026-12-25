@@ -13,6 +13,14 @@ export const cloneModule = m => new Map([...m].map(([k, f]) => [k, f.clone()]));
 
 export function frontend(source) {
   const diagnostics = new Diagnostics(source);
+  try { return stages(source, diagnostics); } catch (e) {
+    if (!(e instanceof RangeError)) throw e; // a recursive stage ran out of stack
+    diagnostics.error('parser', 'an expression in this program is too long to compile', { start: 0, end: 1, line: 1, col: 1 }, 'split it into several statements');
+    return { source, diagnostics, tokens: [], ast: { kind: 'Program', functions: [] }, symbols: [], ok: false, ir: null };
+  }
+}
+
+function stages(source, diagnostics) {
   const tokens = lex(source, diagnostics);
   const ast = parse(tokens, diagnostics);
   // Type errors on top of syntax errors are mostly noise.
