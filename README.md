@@ -20,6 +20,8 @@ npm test           # test suite
 npm run fuzz       # random programs, every level and backend compared
 ```
 
+`tools/verify_riscv.py` assembles the RISC-V output with clang, runs it in the Unicorn emulator and compares it with the interpreter. It is optional and needs Python, clang, lld and `pip install unicorn`.
+
 The visualiser shows one view per stage: Tokens, Syntax tree, IR and control-flow graph, Data flow, Optimizer (step through each pass with a diff and reasons), Registers (interference graph colouring with a register-count slider), RISC-V, WebAssembly, and Run and compare.
 
 The command line does the same work as text:

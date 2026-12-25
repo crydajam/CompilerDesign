@@ -332,7 +332,7 @@ function render() {
     : [...(S.stage === 'dataflow' || (S.stage === 'graph' && S.irForm !== 'opt') ? R.ir : R.optimized).keys()];
   if (names.length && !names.includes(S.fn)) S.fn = names.includes('main') ? 'main' : names[0];
   let html;
-  if (!R.ok && !early) html = `<p class="empty">Fix the ${R.diagnostics.items.filter(d => d.severity === 'error').length} error(s) listed under the program to see this stage.</p>`;
+  if (!R.ok && !early) html = `<p class="empty">Fix the errors listed under the program to see this stage.</p>`;
   else try { html = VIEWS[S.stage](); } catch (e) { console.error(e); html = `<p class="empty">This view failed: ${esc(e.message)}</p>`; }
   $('fns').innerHTML = names.length > 1 ? names.map(n => `<button data-fn="${esc(n)}" aria-pressed="${n === S.fn}">${esc(n)}</button>`).join('') : '';
   const view = $('view'), top = view.scrollTop, used = document.activeElement;
