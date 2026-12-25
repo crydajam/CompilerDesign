@@ -1,0 +1,37 @@
+// Sorts pseudo-random numbers in place.
+fn sort(a: int[], low: int, high: int) {
+  if (low >= high) { return; }
+  let pivot = a[(low + high) / 2];
+  let i = low;
+  let j = high;
+  while (i <= j) {
+    while (a[i] < pivot) { i++; }
+    while (a[j] > pivot) { j--; }
+    if (i <= j) {
+      let t = a[i];
+      a[i] = a[j];
+      a[j] = t;
+      i++;
+      j--;
+    }
+  }
+  sort(a, low, j);
+  sort(a, i, high);
+}
+
+fn main() {
+  const n = 5000;
+  let a = new int[n];
+  let seed = 42;
+  for (let i = 0; i < n; i++) {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    a[i] = seed % 100000;
+  }
+  sort(a, 0, n - 1);
+  let sorted = true;
+  for (let i = 1; i < n; i++) {
+    if (a[i - 1] > a[i]) { sorted = false; }
+  }
+  print("smallest", a[0], "largest", a[n - 1]);
+  print("sorted?", sorted);
+}

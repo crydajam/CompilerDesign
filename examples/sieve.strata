@@ -1,0 +1,17 @@
+// Counts primes below a limit with the sieve of Eratosthenes.
+fn main() {
+  const limit = 200000;
+  let composite = new bool[limit];
+  let count = 0;
+  for (let i = 2; i < limit; i++) {
+    if (composite[i]) { continue; }
+    count++;
+    if (count <= 10) { write(i, " "); }
+    if (i > limit / i) { continue; }
+    for (let j = i * i; j < limit; j += i) {
+      composite[j] = true;
+    }
+  }
+  print();
+  print(count, "primes below", limit);
+}

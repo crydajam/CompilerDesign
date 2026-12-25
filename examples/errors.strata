@@ -1,0 +1,17 @@
+// This one does not compile, on purpose.
+fn average(values: int[]): float {
+  let total = 0;
+  for (let i = 0; i < len(values); i++) {
+    total += values[i];
+  }
+  return totl / len(values);
+}
+
+fn main() {
+  let scores = [90, 72, 85];
+  let best: int = 97.5;
+  const limit = 3;
+  limit = 4;
+  print(average(scores, 3));
+  if (scores) { print("done"); }
+}
