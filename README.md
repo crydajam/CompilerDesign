@@ -1,1 +1,84 @@
-# CompilerDesign
+# Strata
+
+Strata is a small, statically typed language with an optimizing compiler. It was built for a Compiler Design course. The compiler is plain JavaScript with no dependencies. It has two backends, WebAssembly and RISC-V (RV32IMD), and it keeps every intermediate stage so you can look at it.
+
+```
+fn main() {
+  let data = new int[5];
+  for (let i = 0; i < len(data); i++) { data[i] = i * i; }
+  print("last", data[4]);
+}
+```
+
+## Quick start
+
+You need Node.js 22 or newer (the register allocator uses `Set.prototype.union`). There is nothing to install.
+
+```
+npm start          # visualiser on http://localhost:8080
+npm test           # test suite
+npm run fuzz       # random programs, every level and backend compared
+```
+
+The visualiser shows one view per stage: Tokens, Syntax tree, IR and control-flow graph, Data flow, Optimizer (step through each pass with a diff and reasons), Registers (interference graph colouring with a register-count slider), RISC-V, WebAssembly, and Run and compare.
+
+The command line does the same work as text:
+
+```
+node bin/strata.js run    examples/tour.strata               # compile and run
+node bin/strata.js run    examples/tour.strata --via=riscv   # run in the RISC-V simulator
+node bin/strata.js passes examples/tour.strata               # what each pass did, and why
+node bin/strata.js opt    examples/tour.strata -O1           # IR after optimization
+node bin/strata.js asm    examples/pressure.strata --regs=4  # RISC-V with 4 registers
+node bin/strata.js stats  examples/tour.strata               # compare -O0, -O1, -O2
+node bin/strata.js run    examples/errors.strata             # error messages
+```
+
+Other commands are `tokens`, `ast`, `ir`, `wat` and `wasm`. Run `node bin/strata.js` for the full list.
+
+## Pipeline
+
+| Stage | File | Method |
+|---|---|---|
+| Lexer | `src/lexer.js` | hand-written, maximal munch |
+| Parser | `src/parser.js` | recursive descent, precedence climbing, panic-mode recovery |
+| Checker | `src/checker.js` | nested scopes, static types, implicit `int` to `float` |
+| Lowering | `src/lower.js`, `src/ir.js` | three-address code in a control-flow graph |
+| Analysis | `src/analysis.js` | dominators, loops, liveness, iterative data flow |
+| SSA | `src/ssa.js` | pruned phi placement, renaming, parallel copies |
+| Optimizer | `src/optimizer.js`, `src/passes/` | ten passes, repeated until nothing changes (at most 6 rounds) |
+| Registers | `src/regalloc.js` | Chaitin-Briggs graph colouring |
+| WebAssembly | `src/wasm.js` | structured control flow from the dominator tree, binary encoder |
+| RISC-V | `src/riscv.js` | assembly printer and simulator |
+
+`src/interp.js` runs the IR directly. It is the reference the other backends are compared with. `src/compiler.js` connects the stages.
+
+## Effect of optimization
+
+`node bin/strata.js stats examples/quicksort.strata`:
+
+```
+level  RISC-V instrs  memory ops  est. cycles  wasm bytes
+-O0          1475801      437483      2268270        1044
+-O1          1466333      422481      2190441        1014
+-O2          1101624      207508      1606310         903
+```
+
+These are executed instructions, not program size. **The cycle counts come from a simple cost model** (`CYCLES` in `src/riscv.js`): most instructions cost 1, loads and stores 2, `mul` 3, `div` 20, and a taken jump 1 more. There is no cache, pipeline or branch predictor. Use the numbers to compare levels, not to predict real hardware.
+
+## Limits
+
+- No strings as values, no structs, no global variables, no modules, no function pointers.
+- Memory is never freed. The heap limit is 64 MB. There is no garbage collector.
+- A function takes at most 8 parameters.
+- Optimization does not always help. `queens` barely changes. On `sieve`, `-O1` is slightly slower than `-O0` in the cost model. One reason is that a constant folded into a loop test has to be loaded into a register again on each iteration.
+- `-O0` still uses the graph-colouring register allocator, so it is not a naive baseline.
+- Inlining and loop optimizations have fixed limits and no cost model. There is no instruction scheduling, vectorization or alias analysis beyond element types.
+- The optimizer keeps output and arithmetic traps. It may remove a resource error: a tail call that no longer grows the stack, or an unused array that no longer runs out of memory. The recursion depth at which the stack overflows differs between backends.
+- `run` has no time limit, so an endless loop runs until you stop it.
+- A `.wasm` file from the `wasm` command needs a host that provides the `env` print functions. String text is held by the host, not in the file.
+
+## More
+
+- [docs/LANGUAGE.md](docs/LANGUAGE.md): grammar, types and exact semantics
+- [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md): each stage explained, with likely viva questions

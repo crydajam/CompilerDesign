@@ -222,7 +222,6 @@ export function emitWasm(module, { guard = false } = {}) {
           const d = i.args[1];
           if (i.op === 'div' && !(isConst(d) && d.c !== 0 && d.c !== -1)) return [...all, $('i32.const', i.line), $('call', '__div')];
           if (i.op === 'rem' && !(isConst(d) && d.c !== 0)) {
-            // a % b traps on zero by way of the checked division helper's test
             return [...a[1], $('i32.eqz'), ...trapIf(1, i.line), ...all, $('i32.rem_s')];
           }
           return [...all, $(i.op === 'div' ? 'i32.div_s' : 'i32.rem_s')];

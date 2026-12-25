@@ -14,9 +14,10 @@ const TYPE_NAMES = new Set(['int', 'float', 'bool']);
 const STATEMENT_START = new Set(['let', 'const', 'if', 'while', 'for', 'break', 'continue', 'return', 'fn', '}', 'eof']);
 
 class ParseError extends Error {}
+const MAX_NESTING = 200; // reported as an error, well before the call stack runs out
 
 export function parse(tokens, diags) {
-  let p = 0;
+  let p = 0, depth = 0;
   const peek = (n = 0) => tokens[Math.min(p + n, tokens.length - 1)];
   const at = type => peek().type === type;
   const next = () => tokens[p < tokens.length - 1 ? p++ : p];
@@ -39,6 +40,13 @@ export function parse(tokens, diags) {
     fail(`expected ${name} ${context}, found ${describe(peek())}`);
   }
   const node = (kind, start, fields) => ({ kind, ...fields, span: joinSpan(start, prev().span) });
+
+  // Runs one level of nested syntax.
+  function nested(body) {
+    if (depth >= MAX_NESTING) fail('this is nested too deeply', undefined, `the limit is ${MAX_NESTING} levels`);
+    depth++;
+    try { return body(); } finally { depth--; }
+  }
 
   // program = function*
   const functions = [];
@@ -100,7 +108,8 @@ export function parse(tokens, diags) {
     return node('Block', start, { body });
   }
 
-  function parseStatement() {
+  function parseStatement() { return nested(parseStatementHere); }
+  function parseStatementHere() {
     const start = peek().span;
     switch (peek().type) {
       case '{': return parseBlock();
@@ -202,7 +211,8 @@ export function parse(tokens, diags) {
     }
   }
 
-  function parseUnary() {
+  function parseUnary() { return nested(parseUnaryHere); }
+  function parseUnaryHere() {
     const t = peek();
     if (t.type === '-' && peek(1).minOnly) {
       next(); next();

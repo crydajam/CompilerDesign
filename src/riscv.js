@@ -19,6 +19,11 @@ export const FLOAT_POOL = [saved('fs0'), temporary('ft3'), saved('fs1'), tempora
 
 const fits = n => n >= -2048 && n <= 2047;
 
+// A function may be called 's1' or '_start'. The suffix keeps its symbol apart
+// from registers and from our own labels; no source name contains a dot.
+const RESERVED = /^(_start|__\w+|(str|dbl)_\d+|zero|ra|sp|gp|tp|fp|f?[xast]\d+|f\d+)$/;
+const symbol = name => (RESERVED.test(name) ? `${name}.fn` : name);
+
 export function emitRiscv(module, { registers = INT_POOL.length } = {}) {
   const lines = [];      // { label } | { m, ops, line } | { directive } | { comment }
   const strings = new Map(), doubles = new Map();
@@ -62,7 +67,22 @@ export function emitRiscv(module, { registers = INT_POOL.length } = {}) {
     const savedInts = used(ints).map(r => [r, slot(4)]);
     if (calls) savedInts.push(['ra', slot(4)]);
     size = (size + 15) & ~15;
-    const spillAddress = v => `${isF(v) ? floatSpills[floats.slotOf(v)] : intSpills[ints.slotOf(v)]}(sp)`;
+    const spillOffset = v => (isF(v) ? floatSpills[floats.slotOf(v)] : intSpills[ints.slotOf(v)]);
+    // Loads or stores a frame slot. A far slot needs its address in a register:
+    // the one being loaded, or t2, which never holds a live value at these points.
+    const frame = (m, r, offset) => {
+      if (fits(offset)) return op(m, r, `${offset}(sp)`);
+      const t = m === 'lw' ? r : 't2';
+      op('li', t, offset);
+      op('add', t, 'sp', t);
+      op(m, r, `0(${t})`);
+    };
+    const moveStack = n => {
+      if (!n) return;
+      if (fits(n)) return op('addi', 'sp', 'sp', n);
+      op('li', 't2', n);
+      op('add', 'sp', 'sp', 't2');
+    };
 
     // Puts a value in a register, using `scratch` for constants and spills.
     const read = (v, scratch) => {
@@ -73,7 +93,7 @@ export function emitRiscv(module, { registers = INT_POOL.length } = {}) {
       }
       const r = regOf(v);
       if (r) return r;
-      op(isF(v) ? 'fld' : 'lw', scratch, spillAddress(v));
+      frame(isF(v) ? 'fld' : 'lw', scratch, spillOffset(v));
       return scratch;
     };
     const loadDouble = (rd, v) => {
@@ -83,7 +103,7 @@ export function emitRiscv(module, { registers = INT_POOL.length } = {}) {
       } else { op('la', 't0', doubleLabel(v)); op('fld', rd, '0(t0)'); }
     };
     const target = dst => regOf(dst) ?? (isF(dst) ? 'ft0' : 't0');
-    const finish = dst => { if (!regOf(dst) && alloc(dst).slotOf(dst) !== undefined) op(isF(dst) ? 'fsd' : 'sw', target(dst), spillAddress(dst)); };
+    const finish = dst => { if (!regOf(dst) && alloc(dst).slotOf(dst) !== undefined) frame(isF(dst) ? 'fsd' : 'sw', target(dst), spillOffset(dst)); };
     const move = (rd, rs, f) => { if (rd !== rs) op(f ? 'fmv.d' : 'mv', rd, rs); };
     const trapLabel = (code, line) => {
       let t = traps.find(t => t.code === code && t.line === line);
@@ -93,17 +113,17 @@ export function emitRiscv(module, { registers = INT_POOL.length } = {}) {
     const blockLabel = id => `${fn.name}.${id}`;
 
     at = undefined;
-    label(fn.name);
-    if (size) op('addi', 'sp', 'sp', -size);
-    for (const [r, o] of savedInts) op('sw', r, `${o}(sp)`);
-    for (const [r, o] of savedFloats) op('fsd', r, `${o}(sp)`);
+    label(symbol(fn.name));
+    moveStack(-size);
+    for (const [r, o] of savedInts) frame('sw', r, o);
+    for (const [r, o] of savedFloats) frame('fsd', r, o);
     const liveAtEntry = liveness(fn).liveIn.get(fn.entry);
     let ai = 0, af = 0;
     for (const p of fn.params) {
       const from = isF(p) ? `fa${af++}` : `a${ai++}`;
       if (!liveAtEntry.has(p)) continue; // its register may belong to another value here
       if (regOf(p)) move(regOf(p), from, isF(p));
-      else if (alloc(p).slotOf(p) !== undefined) op(isF(p) ? 'fsd' : 'sw', from, spillAddress(p));
+      else if (alloc(p).slotOf(p) !== undefined) frame(isF(p) ? 'fsd' : 'sw', from, spillOffset(p));
     }
 
     const order = [...fn.blocks.values()];
@@ -147,9 +167,9 @@ export function emitRiscv(module, { registers = INT_POOL.length } = {}) {
           if (isConst(t.value)) f ? loadDouble('fa0', t.value.c) : op('li', 'a0', t.value.c);
           else move(f ? 'fa0' : 'a0', read(t.value, f ? 'ft0' : 't0'), f);
         }
-        for (const [r, o] of savedFloats) op('fld', r, `${o}(sp)`);
-        for (const [r, o] of savedInts) op('lw', r, `${o}(sp)`);
-        if (size) op('addi', 'sp', 'sp', size);
+        for (const [r, o] of savedFloats) frame('fld', r, o);
+        for (const [r, o] of savedInts) frame('lw', r, o);
+        moveStack(size);
         op('ret');
       } else op('ebreak');
     }
@@ -178,7 +198,7 @@ export function emitRiscv(module, { registers = INT_POOL.length } = {}) {
             if (isConst(v)) f ? loadDouble(rd, v.c) : op('li', rd, v.c);
             else move(rd, read(v, rd), f);
           }
-          op('call', i.callee);
+          op('call', symbol(i.callee));
           if (d) { move(target(d), isF(d) ? 'fa0' : 'a0', isF(d)); finish(d); }
           return;
         }
@@ -211,8 +231,14 @@ export function emitRiscv(module, { registers = INT_POOL.length } = {}) {
           return;
         }
         case 'print': {
-          if (i.kind === 'str') { op('la', 'a0', stringLabel(i.str)); op('li', 'a7', 4); }
-          else if (i.kind === 'float') {
+          if (i.kind === 'str') { // system call 4 stops at a NUL, so those are printed as characters
+            i.str.split('\0').forEach((part, n) => {
+              if (n) { op('li', 'a0', 0); op('li', 'a7', 11); op('ecall'); }
+              if (part) { op('la', 'a0', stringLabel(part)); op('li', 'a7', 4); op('ecall'); }
+            });
+            return;
+          }
+          if (i.kind === 'float') {
             if (isConst(a[0])) loadDouble('fa0', a[0].c); else move('fa0', read(a[0], 'fa0'), true);
             op('li', 'a7', 3);
           } else if (i.kind === 'bool') {
@@ -316,7 +342,7 @@ export function emitRiscv(module, { registers = INT_POOL.length } = {}) {
 
 function print(lines, strings, doubles) {
   const out = ['    .data'];
-  for (const { name, v } of doubles.values()) out.push('    .align 3', `${name}: .double ${v}`);
+  for (const { name, v } of doubles.values()) out.push('    .align 3', `${name}: .double ${formatFloat(v)}`);
   for (const [s, name] of strings) out.push(`${name}: .asciz ${asmString(s)}`);
   out.push('    .text', '    .globl _start');
   for (const l of lines) out.push(l.label ? `${l.label}:` : formatInstr(l));
@@ -342,7 +368,16 @@ export function simulate(program, { maxCycles = Infinity } = {}) {
   const labels = new Map(), code = [];
   for (const l of program.lines) l.label ? labels.set(l.label, code.length) : code.push(l);
   const names = new Map(); // op number -> name is only needed for errors
-  const mem = new DataView(new ArrayBuffer(HEAP_LIMIT + (4 << 20)));
+  // Layout: constants, then a 1 MB stack, then the heap, which grows on demand.
+  const STACK_SIZE = 1 << 20, dataSize = 16 + 8 * (program.doubles.size + program.strings.size);
+  const STACK_LIMIT = (dataSize + 4095) & ~4095, STACK_TOP = STACK_LIMIT + STACK_SIZE;
+  let mem = new DataView(new ArrayBuffer(STACK_TOP + 4096));
+  const reserve = end => {
+    if (end <= mem.byteLength) return;
+    const bigger = new Uint8Array(Math.max(end, mem.byteLength * 2));
+    bigger.set(new Uint8Array(mem.buffer));
+    mem = new DataView(bigger.buffer);
+  };
   let top = 16;
   const data = new Map(), text = new Map();
   for (const { name, v } of program.doubles.values()) { data.set(name, top); mem.setFloat64(top, v, true); top += 8; }
@@ -366,9 +401,8 @@ export function simulate(program, { maxCycles = Infinity } = {}) {
   });
   const hits = new Float64Array(n);
   const x = new Int32Array(32), f = new Float64Array(32);
-  const STACK_TOP = mem.byteLength - 16, STACK_LIMIT = STACK_TOP - (1 << 20);
   x[2] = STACK_TOP;
-  let pc = 0, cycles = 0, output = '', heap = (top + 15) & ~7, trap = null, used = 0;
+  let pc = 0, cycles = 0, output = '', heap = STACK_TOP + 16, trap = null, used = 0;
   const m = OPS;
   try {
     run: for (;;) {
@@ -378,7 +412,7 @@ export function simulate(program, { maxCycles = Infinity } = {}) {
       cycles += W[k];
       if (cycles > maxCycles) throw new Trap(5);
       switch (O[k]) {
-        case m.add: x[a] = x[b] + x[c]; break;
+        case m.add: x[a] = x[b] + x[c]; if (a === 2 && x[2] < STACK_LIMIT) throw new Trap(6); break;
         case m.addi: x[a] = x[b] + c; if (a === 2 && x[2] < STACK_LIMIT) throw new Trap(6); break;
         case m.sub: x[a] = x[b] - x[c]; break;
         case m.mul: x[a] = Math.imul(x[b], x[c]); break;
@@ -436,7 +470,7 @@ export function simulate(program, { maxCycles = Infinity } = {}) {
             case 3: output += formatFloat(f[10]); break;
             case 4: output += text.get(x[10]); break;
             case 11: output += String.fromCharCode(x[10] & 0xff); break;
-            case 9: { const p = heap; used += x[10]; if (x[10] < 0 || used > HEAP_LIMIT) throw new Trap(4, x[12]); heap += x[10]; x[10] = p; break; }
+            case 9: { const p = heap; used += x[10]; if (x[10] < 0 || used > HEAP_LIMIT) throw new Trap(4, x[12]); heap += x[10]; reserve(heap); x[10] = p; break; }
             case 10: break run;
             case 93: throw new Trap(x[10], x[11]);
           }

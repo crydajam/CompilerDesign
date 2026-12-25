@@ -10,6 +10,7 @@ const isNumeric = t => t === 'int' || t === 'float';
 const ERR = 'error'; // poison type: silences follow-on errors
 
 const BUILTINS = {
+  __proto__: null, // so a function may be called toString
   print: 'print(a, b, ...) writes values separated by spaces, then a newline',
   write: 'write(a, b, ...) writes values with nothing between or after them',
   putc: 'putc(code) writes one character',

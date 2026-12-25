@@ -144,7 +144,8 @@ export function boundsChecks(fn, note) {
 // Loop-invariant code motion: pure work whose inputs do not change inside the
 // loop moves to a preheader, so it runs once.
 export function licm(fn, note) {
-  for (const loop of findLoops(fn)) {
+  const loops = findLoops(fn);
+  for (const loop of loops) {
     const inside = new Set();
     for (const id of loop.body) {
       const b = fn.blocks.get(id);
@@ -166,7 +167,11 @@ export function licm(fn, note) {
         });
       }
     }
-    if (hoisted.length) preheader(fn, loop).instrs.push(...hoisted);
+    if (!hoisted.length) continue;
+    const pre = preheader(fn, loop);
+    pre.instrs.push(...hoisted);
+    // A new preheader sits inside any enclosing loop, whose turn is still to come.
+    for (const outer of loops) if (outer !== loop && outer.body.has(loop.header)) outer.body.add(pre.id);
   }
 }
 
