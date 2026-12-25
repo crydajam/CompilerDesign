@@ -147,3 +147,9 @@ Output written before a trap is kept. The command line exits with status 3. Trap
 - `a[i] += e` checks and reads the old `a[i]` first, then evaluates `e`, then stores.
 
 **Arrays.** `new int[n]` is filled with `0`, `0.0` or `false`. `new int[][n]` is filled with empty arrays of length 0, so each row must be assigned before use. `[1, 2.5]` is a `float[]`. An empty `[]` is allowed only where the type is known, for example `let a: int[] = [];`.
+
+## Limits
+
+- At most 8 parameters per function.
+- At most 200 levels of nested blocks or expressions.
+- A 64 MB heap that is never freed.

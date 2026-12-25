@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { showFn } from '../src/ir.js';
-import { buildSSA, destroySSA, sequentialise, verify } from '../src/ssa.js';
+import { buildSSA, destroySSA, sequentialize, verify } from '../src/ssa.js';
 import { PASSES } from '../src/optimizer.js';
 import { cloneModule } from '../src/compiler.js';
 import { findLoops } from '../src/analysis.js';
 import { interpret } from '../src/interp.js';
 import { count, examples, inMain, instrs, irOf, ops, optimized } from './helpers.js';
 
-// `opaque(n)` is a value the optimiser cannot see through unless it inlines.
+// `opaque(n)` is a value the optimizer cannot see through unless it inlines.
 const OPAQUE = 'fn opaque(x: int): int { return x; }\n';
 
 test('SSA: one phi where two assignments meet, one per loop variable', () => {
@@ -43,7 +43,7 @@ test('SSA: swapped phis survive the way out', () => {
 });
 test('SSA: a parallel copy with a cycle uses a temporary', () => {
   const fn = irOf(inMain('let a = 1; let b = 2; print(a, b);')).get('main');
-  const copies = sequentialise(fn, [{ dst: 'a', src: 'b' }, { dst: 'b', src: 'a' }]);
+  const copies = sequentialize(fn, [{ dst: 'a', src: 'b' }, { dst: 'b', src: 'a' }]);
   const state = { a: 1, b: 2 };
   for (const { dst, args: [src] } of copies) state[dst] = state[src];
   assert.deepEqual([state.a, state.b, copies.length], [2, 1, 3]);
@@ -165,7 +165,7 @@ test('every pass alone, and all but one, keep the examples working', () => {
     }
   }
 });
-test('optimising is deterministic', () => {
+test('optimizing is deterministic', () => {
   const run = () => [...optimized(examples.find(e => e.name === 'tour.strata').source, ...PASSES.map(p => p.id)).module.values()].map(showFn).join('\n');
   assert.equal(run(), run());
 });

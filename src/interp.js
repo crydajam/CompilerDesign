@@ -3,7 +3,7 @@
 
 import { evaluate, formatFloat } from './ir.js';
 
-export const TRAPS = {
+const TRAPS = {
   1: 'division by zero', 2: 'array index out of bounds', 3: 'array size is negative',
   4: 'out of memory', 5: 'time limit reached', 6: 'stack overflow',
 };

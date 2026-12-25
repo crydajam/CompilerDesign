@@ -1,6 +1,6 @@
-// Example programs. The first is the tour the visualiser opens with.
+// Example programs. The first is the tour the visualizer opens with.
 export const SAMPLES = [
-  { id: 'tour', name: 'Optimizer tour', source: `// Every optimisation finds something to do here.
+  { id: 'tour', name: 'Optimizer tour', source: `// Every optimization finds something to do here.
 fn square(x: int): int {
   return x * x;
 }

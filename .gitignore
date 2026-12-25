@@ -1,0 +1,16 @@
+# Output of `strata wasm`
+*.wasm
+
+# Tools
+node_modules/
+coverage/
+*.cpuprofile
+__pycache__/
+.venv/
+venv/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/
+*.swp

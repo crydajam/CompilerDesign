@@ -5,7 +5,7 @@
 // free as scratch for constants, addresses and spilled values. System calls use
 // the RARS numbers (1 print int, 3 print double, 4 string, 9 sbrk, 10 exit, 11 char).
 
-import { isReg, isConst, formatFloat, COMPARISONS, SWAPPED, NEGATED } from './ir.js';
+import { isConst, formatFloat, COMPARISONS, SWAPPED, NEGATED } from './ir.js';
 import { allocate, fuseBranches } from './regalloc.js';
 import { liveness } from './analysis.js';
 import { destroySSA } from './ssa.js';
@@ -354,7 +354,7 @@ export const formatInstr = l => `    ${l.m.padEnd(9)}${l.ops.join(', ')}`.trimEn
 
 // ---- Simulator ------------------------------------------------------------------
 
-export const CYCLES = { mul: 3, div: 20, rem: 20, lw: 2, sw: 2, fld: 2, fsd: 2, 'fadd.d': 4, 'fsub.d': 4, 'fmul.d': 5, 'fdiv.d': 20, 'fsqrt.d': 20, 'fcvt.d.w': 2, 'fcvt.w.d': 2 };
+const CYCLES = { mul: 3, div: 20, rem: 20, lw: 2, sw: 2, fld: 2, fsd: 2, 'fadd.d': 4, 'fsub.d': 4, 'fmul.d': 5, 'fdiv.d': 20, 'fsqrt.d': 20, 'fcvt.d.w': 2, 'fcvt.w.d': 2 };
 const REGS = ['zero', 'ra', 'sp', 'gp', 'tp', 't0', 't1', 't2', 's0', 's1', 'a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7',
   's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11', 't3', 't4', 't5', 't6'];
 const FREGS = ['ft0', 'ft1', 'ft2', 'ft3', 'ft4', 'ft5', 'ft6', 'ft7', 'fs0', 'fs1', 'fa0', 'fa1', 'fa2', 'fa3', 'fa4', 'fa5', 'fa6', 'fa7',

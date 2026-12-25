@@ -4,7 +4,7 @@
 
 import { joinSpan } from './diagnostics.js';
 
-export const PRECEDENCE = {
+const PRECEDENCE = {
   '||': 1, '&&': 2, '|': 3, '^': 4, '&': 5,
   '==': 6, '!=': 6, '<': 7, '<=': 7, '>': 7, '>=': 7,
   '<<': 8, '>>': 8, '+': 9, '-': 9, '*': 10, '/': 10, '%': 10,
@@ -98,7 +98,7 @@ export function parse(tokens, diags) {
         body.push(parseStatement());
       } catch (e) {
         if (!(e instanceof ParseError)) throw e;
-        // Panic mode: resynchronise after ';' or before a statement keyword.
+        // Panic mode: resynchronize after ';' or before a statement keyword.
         if (p === before) next();
         while (prev().type !== ';' && !STATEMENT_START.has(peek().type)) next();
         if (at('fn')) throw e;
@@ -135,7 +135,7 @@ export function parse(tokens, diags) {
         next();
         expect('(', "after 'for'");
         const init = at(';') ? null : at('let') ? parseDeclaration() : parseSimple();
-        expect(';', "after the 'for' initialiser");
+        expect(';', "after the 'for' initializer");
         const cond = at(';') ? null : parseExpr();
         expect(';', "after the 'for' condition");
         const step = at(')') ? null : parseSimple();

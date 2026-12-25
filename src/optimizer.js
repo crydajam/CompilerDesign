@@ -1,5 +1,5 @@
 // Stage 5. The pass manager. Runs passes to a fixed point and records every
-// step, so the visualiser can replay the optimisation of any function.
+// step, so the visualizer can replay the optimization of any function.
 
 import { countInstrs, showFn } from './ir.js';
 import { buildSSA, verify } from './ssa.js';

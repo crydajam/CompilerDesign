@@ -1,5 +1,5 @@
 // Differential fuzzer. Random well-typed programs run on every backend at every
-// optimisation level; the unoptimised IR interpreter is the reference.
+// optimization level; the unoptimized IR interpreter is the reference.
 //
 //   node tools/fuzz.js [count] [seed]
 

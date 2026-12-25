@@ -75,7 +75,7 @@ export function destroySSA(fn) {
     const from = preds.get(b.id);
     for (const p of from) {
       const moves = b.phis.map(phi => ({ dst: phi.dst, src: phi.in[p], line: phi.line }));
-      const copies = sequentialise(fn, moves);
+      const copies = sequentialize(fn, moves);
       const pred = fn.blocks.get(p);
       if (successors(pred).length > 1) b.instrs.unshift(...copies); // b has one predecessor
       else pred.instrs.push(...copies);
@@ -96,7 +96,7 @@ function splitEdge(fn, from, to) {
 
 // Orders a parallel copy so no source is overwritten before it is read. Cycles
 // (a swap) are broken with one temporary.
-export function sequentialise(fn, moves) {
+export function sequentialize(fn, moves) {
   const out = [];
   let pending = moves.filter(m => m.dst !== m.src);
   while (pending.length) {

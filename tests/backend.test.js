@@ -6,6 +6,7 @@ import { allocate, fuseBranches, isFloat } from '../src/regalloc.js';
 import { emitRiscv, INT_POOL, FLOAT_POOL } from '../src/riscv.js';
 import { destroySSA } from '../src/ssa.js';
 import { compare, configs, generate } from '../tools/fuzz.js';
+import { SAMPLES } from '../src/samples.js';
 import { examples, inMain } from './helpers.js';
 
 const working = examples.filter(e => frontend(e.source).ok);
@@ -23,6 +24,10 @@ test('all backends agree on every example at every level', () => {
       assert.deepEqual(result(simulate(r.riscv)), expected, `${name} -O${level} riscv`);
     }
   }
+});
+test('examples/ holds the same programs as the visualizer (npm run examples)', () => {
+  const files = Object.fromEntries(examples.map(e => [e.name, e.source]));
+  assert.deepEqual(files, Object.fromEntries(SAMPLES.map(s => [`${s.id}.strata`, s.source])));
 });
 test('examples/errors.strata is rejected with several errors', () => {
   const r = frontend(examples.find(e => e.name === 'errors.strata').source);

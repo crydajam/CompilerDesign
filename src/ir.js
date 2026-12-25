@@ -199,7 +199,7 @@ export function showInstr(i) {
     default: return `${lhs}${op} ${a.join(', ')}`;
   }
 }
-export function showTerm(t) {
+function showTerm(t) {
   switch (t.op) {
     case 'jmp': return `jmp ${t.to}`;
     case 'br': return `br ${showValue(t.cond)} ? ${t.then} : ${t.else}`;
@@ -208,7 +208,7 @@ export function showTerm(t) {
     default: return t.op;
   }
 }
-// Lines with their source position, for the visualiser.
+// Lines with their source position, for the visualizer.
 export function fnLines(fn) {
   const out = [{ text: `fn ${fn.name}(${fn.params.map(p => `%${p}: ${fn.types.get(p)}`).join(', ')})${fn.ret === 'void' ? '' : ': ' + fn.ret}`, kind: 'head' }];
   for (const b of fn.blocks.values()) {

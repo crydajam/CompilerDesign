@@ -1,4 +1,4 @@
-// The visualiser. Each stage is a function that returns HTML for the current
+// The visualizer. Each stage is a function that returns HTML for the current
 // compilation; the shared shell handles editing, routing and highlighting.
 
 import { compile, frontend, runWasm, simulate, LEVELS } from '../src/compiler.js';

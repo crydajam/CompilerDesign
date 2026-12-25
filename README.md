@@ -1,6 +1,8 @@
 # Strata
 
-Strata is a small, statically typed language with an optimizing compiler. It was built for a Compiler Design course. The compiler is plain JavaScript with no dependencies. It has two backends, WebAssembly and RISC-V (RV32IMD), and it keeps every intermediate stage so you can look at it.
+Strata is a small, statically typed language with an optimizing compiler. It was built for a Compiler Design course. You can follow a program through every stage in the browser and step through each optimization. The compiler is plain JavaScript with no dependencies. It has two backends, WebAssembly and RISC-V (RV32IMD), and it keeps every intermediate stage so you can look at it.
+
+![The optimizer view: a map of the compiler stages, the program, and one optimization step with its reasons](docs/images/optimizer.png)
 
 ```
 fn main() {
@@ -15,14 +17,12 @@ fn main() {
 You need Node.js 22 or newer (the register allocator uses `Set.prototype.union`). There is nothing to install.
 
 ```
-npm start          # visualiser on http://localhost:8080
+npm start          # visualizer on http://localhost:8080
 npm test           # test suite
 npm run fuzz       # random programs, every level and backend compared
 ```
 
-`tools/verify_riscv.py` assembles the RISC-V output with clang, runs it in the Unicorn emulator and compares it with the interpreter. It is optional and needs Python, clang, lld and `pip install unicorn`.
-
-The visualiser shows one view per stage: Tokens, Syntax tree, IR and control-flow graph, Data flow, Optimizer (step through each pass with a diff and reasons), Registers (interference graph colouring with a register-count slider), RISC-V, WebAssembly, and Run and compare.
+The [visualizer tour](docs/VISUALIZER.md) explains each view.
 
 The command line does the same work as text:
 
@@ -68,11 +68,20 @@ level  RISC-V instrs  memory ops  est. cycles  wasm bytes
 
 These are executed instructions, not program size. **The cycle counts come from a simple cost model** (`CYCLES` in `src/riscv.js`): most instructions cost 1, loads and stores 2, `mul` 3, `div` 20, and a taken jump 1 more. There is no cache, pipeline or branch predictor. Use the numbers to compare levels, not to predict real hardware.
 
+## Testing
+
+The unoptimized program, run by the IR interpreter, is the reference. Every level and backend must match it.
+
+- `npm test` checks each stage and pass, and all examples on every backend.
+- `npm run fuzz` does the same with random programs, and shrinks any failure to a few lines.
+- `npm run verify:riscv` assembles the RISC-V output with clang and runs it in the Unicorn emulator, so the backend is not only tested by its own simulator. It needs Python 3, clang, lld and `pip install unicorn`.
+
 ## Limits
 
 - No strings as values, no structs, no global variables, no modules, no function pointers.
 - Memory is never freed. The heap limit is 64 MB. There is no garbage collector.
-- A function takes at most 8 parameters.
+- A function takes at most 8 parameters. Code can be nested at most 200 levels deep.
+- Very large functions compile slowly: about 2 seconds for one with 1500 statements.
 - Optimization does not always help. `queens` barely changes. On `sieve`, `-O1` is slightly slower than `-O0` in the cost model. One reason is that a constant folded into a loop test has to be loaded into a register again on each iteration.
 - `-O0` still uses the graph-colouring register allocator, so it is not a naive baseline.
 - Inlining and loop optimizations have fixed limits and no cost model. There is no instruction scheduling, vectorization or alias analysis beyond element types.
@@ -80,7 +89,12 @@ These are executed instructions, not program size. **The cycle counts come from 
 - `run` has no time limit, so an endless loop runs until you stop it.
 - A `.wasm` file from the `wasm` command needs a host that provides the `env` print functions. String text is held by the host, not in the file.
 
-## More
+## Documentation
 
-- [docs/LANGUAGE.md](docs/LANGUAGE.md): grammar, types and exact semantics
-- [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md): each stage explained, with likely viva questions
+| Document | Contents |
+|---|---|
+| [Visualizer tour](docs/VISUALIZER.md) | what each view shows, with screenshots |
+| [Language reference](docs/LANGUAGE.md) | grammar, types and exact semantics |
+| [How it works](docs/HOW_IT_WORKS.md) | each stage and pass explained, with likely viva questions |
+| [Development](docs/DEVELOPMENT.md) | layout, testing, adding a pass or an operator |
+| [Examples](examples/README.md) | what each sample program is for |
