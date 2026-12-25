@@ -1,4 +1,4 @@
-// Every optimisation finds something to do here.
+// Every optimization finds something to do here.
 fn square(x: int): int {
   return x * x;
 }

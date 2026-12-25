@@ -1,5 +1,5 @@
 import { cloneInstr, countInstrs, isReg, mapTermUses, replaceUses } from '../ir.js';
-import { successors } from '../analysis.js';
+import { removeUnreachable, successors } from '../analysis.js';
 
 // Self tail calls become a jump back to the top, so the stack stops growing.
 export function tailRecursion(fn, note) {
@@ -62,6 +62,7 @@ export function inlineCalls(module, noteFor) {
       inlineAt(fn, site.block, site.index, module.get(site.call.callee));
       noteFor(name)(`${site.call.callee} is small (${countInstrs(module.get(site.call.callee))} instructions), so its body replaces the call`, site.call.line);
     }
+    removeUnreachable(fn); // what followed a call that never returns
   };
   const findSite = fn => {
     if (countInstrs(fn) > CALLER_LIMIT) return null;

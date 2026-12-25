@@ -155,7 +155,7 @@ export function instCombine(fn, note) {
         break;
       case 'eq': case 'ne': {
         if (sameValue(x, y)) return kbool(i.op === 'eq');
-        if (fn.typeOf(x) === 'bool' && c !== undefined) { // b == true, b != false, ...
+        if (fn.typeOf(x) === 'bool' && y.t === 'bool') { // b == true, b != false, ...; one bool side is not enough: int(b) is just b here
           if ((c === 1) === (i.op === 'eq')) return x;
           return set('not', [x], { t: 'int' });
         }

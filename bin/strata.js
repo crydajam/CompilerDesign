@@ -17,7 +17,7 @@ const HELP = `strata <command> <file.strata> [options]
   --regs=N          registers the RISC-V allocator may use (2-15)`;
 
 const args = process.argv.slice(2);
-const [command, file] = args.filter(a => !a.startsWith('-'));
+const [command, file] = args.filter((a, n) => !a.startsWith('-') && args[n - 1] !== '-o');
 const option = name => args.find(a => a.startsWith(`--${name}=`))?.split('=')[1];
 if (!command || !file) { console.log(HELP); process.exit(args.includes('--help') ? 0 : 2); }
 

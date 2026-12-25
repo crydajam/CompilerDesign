@@ -1,5 +1,5 @@
 import { isConst, isReg, evaluate, konst, showValue, replaceUses, isPure } from '../ir.js';
-import { successors } from '../analysis.js';
+import { removeUnreachable, successors } from '../analysis.js';
 
 // Sparse conditional constant propagation (Wegman and Zadeck).
 // Lattice per register: undefined (no evidence yet) -> constant -> VARIES.
@@ -93,4 +93,6 @@ export function sccp(fn, note) {
     if (lost !== to) for (const p of fn.blocks.get(lost).phis) delete p.in[b.id];
     note(`the condition in ${b.id} is always ${!!t.cond.c}, so it always goes to ${to}`, t.line);
   }
+  // Later passes rely on dominators, which unreachable blocks do not have.
+  removeUnreachable(fn);
 }

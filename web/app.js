@@ -1,4 +1,4 @@
-// The visualiser. Each stage is a function that returns HTML for the current
+// The visualizer. Each stage is a function that returns HTML for the current
 // compilation; the shared shell handles editing, routing and highlighting.
 
 import { compile, frontend, runWasm, simulate, LEVELS } from '../src/compiler.js';
@@ -67,10 +67,24 @@ function paint() {
 function select(span) {
   code.focus({ preventScroll: true });
   code.setSelectionRange(span.start, span.end);
-  $('editor').scrollTo({ top: (span.line - 6) * 22 });
+  $('editor').scrollTo({ top: (span.line - 6) * 22, left: 0 });
+  reveal();
+}
+// The textarea is as large as its text and never scrolls itself, so follow the caret here.
+const pen = document.createElement('canvas').getContext('2d');
+function reveal() {
+  const box = $('editor'), before = code.value.slice(0, code.selectionEnd).split('\n');
+  pen.font = getComputedStyle(code).font;
+  const y = 14 + (before.length - 1) * 22, x = 56 + pen.measureText(before.at(-1)).width;
+  box.scrollTop = Math.min(y - 14, Math.max(box.scrollTop, y + 36 - box.clientHeight));
+  box.scrollLeft = Math.min(x - 56, Math.max(box.scrollLeft, x + 24 - box.clientWidth));
 }
 
+let pending = null;  // the compilation due once typing pauses; until then R holds only the front end
+const flush = () => { if (pending) recompile(); };
 function recompile() {
+  clearTimeout(pending);
+  pending = null;
   R = compile(S.source, { passes: PASSES.map(p => p.id).filter(p => S.passes.includes(p)), registers: S.regs, guard: true });
   if (R.ok) good = R;
   S.machine = null;
@@ -80,10 +94,9 @@ function recompile() {
   paint();
   render();
 }
-let pending;
-code.addEventListener('input', () => { S.source = code.value; stop(); clearTimeout(pending); $('sample').value = ''; R = frontend(S.source); paint(); pending = setTimeout(recompile, 250); });
+code.addEventListener('input', () => { S.source = code.value; stop(); clearTimeout(pending); $('sample').value = ''; R = frontend(S.source); paint(); relight(); reveal(); pending = setTimeout(recompile, 250); });
 code.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); clearTimeout(pending); recompile(); go('output'); return; }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); recompile(); go('output'); return; }
   if (e.key !== 'Enter' || e.shiftKey) return;
   // Keep the indentation of the current line, one level deeper after '{'.
   const before = code.value.slice(0, code.selectionStart), line = before.slice(before.lastIndexOf('\n') + 1);
@@ -101,16 +114,22 @@ const currentFn = module => module.get(S.fn) ?? module.get('main');
 
 // Line diff by longest common subsequence.
 function diff(a, b) {
+  // Most of a long function is untouched: only compare the part between the first and last change.
+  let head = 0, tail = 0;
+  while (head < a.length && head < b.length && a[head].text === b[head].text) head++;
+  while (tail < a.length - head && tail < b.length - head && a.at(-1 - tail).text === b.at(-1 - tail).text) tail++;
+  const same = l => ({ ...l, cls: 'same' }), end = b.slice(b.length - tail).map(same), out = b.slice(0, head).map(same);
+  a = a.slice(head, a.length - tail);
+  b = b.slice(head, b.length - tail);
   const n = a.length, m = b.length, t = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) t[i][j] = a[i].text === b[j].text ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
-  const out = [];
   let i = 0, j = 0;
   while (i < n || j < m) {
     if (i < n && j < m && a[i].text === b[j].text) { out.push({ ...b[j++], cls: 'same' }); i++; }
     else if (i < n && (j >= m || t[i + 1][j] >= t[i][j + 1])) out.push({ ...a[i++], cls: 'del' });
     else out.push({ ...b[j++], cls: 'add' });
   }
-  return out;
+  return out.concat(end);
 }
 
 // ---- Stages ----------------------------------------------------------------------------
@@ -227,12 +246,13 @@ const VIEWS = {
       color: `%${s.node} comes off the stack and takes ${s.color !== undefined && name(s.color)}.${g.crossesCall.has(s.node) ? ' It is live across a call, so it needs a register the callee preserves.' : ''}`,
       spill: `%${s.node} finds no free register. It lives on the stack instead.`,
     }[s.type];
-    const layout = layoutInterference(adj);
+    // The layout is quadratic, and hundreds of nodes could not be read anyway.
+    const picture = adj.size > 150 ? `<p class="empty">${adj.size} values are too many to draw. The assignment is below.</p>` : drawInterference(adj, g.layout ??= layoutInterference(adj), state);
     const by = new Map();
     for (const v of g.graph.keys()) { const c = g.colorOf(v), k = c === undefined ? 'spilled' : c; (by.get(k) ?? by.set(k, []).get(k)).push(v); }
     return `<div class="bar">${seg('bank', [['ints', 'Integer'], ['floats', 'Float']], S.bank)}<label for="regs">Registers</label><input type="range" id="regs" min="2" max="${INT_POOL.length}" value="${S.regs}"><output>${S.regs}, ${g.spilled.length ? `${g.spilled.length} spilled` : 'none spilled'}</output></div>
       ${adj.size ? `<div class="bar"><button data-act="reg-" ${S.regStep ? '' : 'disabled'}>Back</button><button data-act="reg+" ${S.regStep < steps.length ? '' : 'disabled'}>Next</button><input type="range" id="regstep" min="0" max="${steps.length}" value="${S.regStep}" aria-label="Colouring step"><output>Step ${S.regStep} of ${steps.length}</output></div>
-      <p>${S.regStep === steps.length ? `<b>Finished.</b> ` : ''}${esc(say)}</p><br>${drawInterference(adj, layout, state)}
+      <p>${S.regStep === steps.length ? `<b>Finished.</b> ` : ''}${esc(say)}</p><br>${picture}
       <p class="note">Joined values are live at the same time. ${stack.length ? `Stack, top first: ${esc(stack.toReversed().slice(0, 12).join(', '))}${stack.length > 12 ? ', …' : ''}` : ''}</p>
       <div class="two"><div><h3>Assignment</h3><table><tbody>${[...by].sort((x, y) => (x[0] === 'spilled') - (y[0] === 'spilled') || x[0] - y[0]).map(([c, vs]) => `<tr><td class="m" style="width:90px">${c === 'spilled' ? 'stack' : `<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${PALETTE[c % PALETTE.length]}"></span> ${name(c)}`}</td><td class="m">${vs.map(v => '%' + esc(v)).join(', ')}</td></tr>`).join('')}</tbody></table></div>
       <div><h3>Copies removed by coalescing</h3>${merged.length ? `<ul class="notes">${merged.map(m => `<li>%${esc(m.node)} shares a register with %${esc(m.into)}</li>`).join('')}</ul>` : '<p class="note">None in this function.</p>'}</div></div>` : `<p class="empty">This function has no ${S.bank === 'floats' ? 'float' : 'integer'} values to place.</p>`}`;
@@ -266,7 +286,7 @@ const VIEWS = {
 
   output() {
     if (!ranOutput) ranOutput = execute();
-    const { result, engine, levels } = ranOutput;
+    const { result, engine, levels, maxCycles } = ranOutput;
     const chart = (title, key, note) => {
       const max = Math.max(...levels.map(l => l[key]), 1);
       return `<h3>${title}</h3><div class="bars">${levels.map(l => `<span>${l.name}</span><div class="${l.current ? 'cur' : ''}"><i style="width:${(70 * l[key]) / max}%"></i>${num(l[key])}</div>`).join('')}</div>${note ? `<p class="note">${note}</p>` : ''}`;
@@ -274,19 +294,24 @@ const VIEWS = {
     const stopped = levels.some(l => l.trap?.code === 5);
     return `<pre class="console">${esc(result.output)}${result.trap ? `<span class="trap">${result.output && !result.output.endsWith('\n') ? '\n' : ''}Runtime error: ${esc(result.trap.message)}</span>` : ''}${!result.output && !result.trap ? 'The program printed nothing.' : ''}</pre>
       <p class="note">${engine === 'wasm' ? `Ran as WebAssembly in ${result.time.toFixed(2)} ms.` : 'This browser blocks WebAssembly here, so the RISC-V simulator ran the program.'}</p>
-      ${stopped ? '<p class="note">The simulator stopped at its 60 million cycle limit, so these figures are partial and cannot be compared.</p>' : ''}
+      ${stopped ? `<p class="note">The simulator stopped at its ${maxCycles / 1e6} million cycle limit, so these figures are partial and cannot be compared.</p>` : ''}
       <div class="two"><div>${chart('Estimated cycles', 'cycles', 'A simple cost model: most instructions 1, memory 2, multiply 3, divide 20, plus 1 for a taken branch.')}</div><div>${chart('Loads and stores', 'memory')}${chart('Instructions executed', 'instrs')}</div></div>`;
   },
 };
 
 function execute() {
-  let result, engine = 'wasm';
-  try { result = runWasm(R.wasm, { timeLimit: 3000 }); } catch { engine = 'riscv'; result = simulate(R.riscv, { maxCycles: 2e8 }); }
+  let result, engine = 'wasm', printed = 0;
+  const write = s => { if ((printed += s.length) > 1e6) throw Object.assign(new Trap(5), { message: 'stopped after printing a million characters' }); };
+  try { result = runWasm(R.wasm, { timeLimit: 1500, write }); } catch { engine = 'riscv'; result = simulate(R.riscv, { maxCycles: 1e8 }); }
+  if (result.output.length > 1e5) result.output = `${result.output.slice(0, 1e5)}\n… and ${num(result.output.length - 1e5)} more characters\n`;
+  // A program that never ends needs no long measurement.
+  const maxCycles = result.trap?.code === 5 ? 1e7 : 6e7;
+  const measure = riscv => ({ ...simulate(riscv, { maxCycles }), output: null });
   const configs = [['-O0', LEVELS[0]], ['-O1', LEVELS[1]], ['-O2', LEVELS[2]]];
   const same = p => p.length === S.passes.length && p.every(x => S.passes.includes(x));
-  const levels = configs.map(([name, p]) => ({ name, current: same(p), ...simulate(emitFor(p), { maxCycles: 6e7 }) }));
-  if (!levels.some(l => l.current)) levels.push({ name: 'Yours', current: true, ...simulate(R.riscv, { maxCycles: 6e7 }) });
-  return { result, engine, levels };
+  const levels = configs.map(([name, p]) => ({ name, current: same(p), ...measure(emitFor(p)) }));
+  if (!levels.some(l => l.current)) levels.push({ name: 'Yours', current: true, ...measure(R.riscv) });
+  return { result, engine, levels, maxCycles };
 }
 const emitFor = passes => compile(S.source, { passes, registers: S.regs }).riscv;
 
@@ -298,28 +323,50 @@ function render() {
   $('title').textContent = title;
   $('about').textContent = about;
   for (const a of document.querySelectorAll('nav a')) a.dataset.stage === S.stage ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  // On a narrow screen the map scrolls sideways; keep the current station in sight.
+  const here = STATIONS.find(([id]) => id === S.stage);
+  $('map').scrollLeft = here[2] - $('map').clientWidth / 2;
   for (const b of $('level').children) b.setAttribute('aria-pressed', String(LEVELS[b.dataset.level].join() === PASSES.map(p => p.id).filter(p => S.passes.includes(p)).join()));
   const early = S.stage === 'tokens' || (S.stage === 'tree' && R.ast.functions.length);
   const names = !PER_FUNCTION.has(S.stage) || !(R.ok || early) ? [] : S.stage === 'tree' ? R.ast.functions.map(f => f.name)
     : [...(S.stage === 'dataflow' || (S.stage === 'graph' && S.irForm !== 'opt') ? R.ir : R.optimized).keys()];
   if (names.length && !names.includes(S.fn)) S.fn = names.includes('main') ? 'main' : names[0];
   let html;
-  if (!R.ok && !early) html = `<p class="empty">Fix the ${R.diagnostics.items.filter(d => d.severity === 'error').length} error(s) listed under the program to see this stage.</p>`;
+  if (!R.ok && !early) html = `<p class="empty">Fix the errors listed under the program to see this stage.</p>`;
   else try { html = VIEWS[S.stage](); } catch (e) { console.error(e); html = `<p class="empty">This view failed: ${esc(e.message)}</p>`; }
   $('fns').innerHTML = names.length > 1 ? names.map(n => `<button data-fn="${esc(n)}" aria-pressed="${n === S.fn}">${esc(n)}</button>`).join('') : '';
-  const top = $('view').scrollTop, id = document.activeElement?.id, act = document.activeElement?.dataset?.act;
-  $('view').innerHTML = html;
-  $('view').scrollTop = top;
+  const view = $('view'), top = view.scrollTop, used = document.activeElement;
+  redraw(view, html, used.type === 'range' && view.contains(used) ? used : null);
+  view.scrollTop = top;
   // Redrawing replaces the control in use; give focus back to its successor.
-  if (id && id !== 'code' && $('view').querySelector('#' + CSS.escape(id))) $(id).focus({ preventScroll: true });
-  else if (act) $('view').querySelector(`[data-act="${act}"]`)?.focus({ preventScroll: true });
+  if (!used.isConnected) {
+    const name = used.id ? '#' + CSS.escape(used.id) : [...used.attributes].filter(a => a.name.startsWith('data-')).map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('');
+    if (name) $('stage').querySelector(name)?.focus({ preventScroll: true });
+  }
+  relight();
+}
+// A slider has to stay in the page while it is dragged, so everything around it is replaced instead.
+function redraw(view, html, keep) {
+  const next = document.createElement('div');
+  next.innerHTML = html;
+  let twin = keep && next.querySelector('#' + keep.id);
+  if (!twin) return view.replaceChildren(...next.childNodes);
+  keep.max = twin.max;
+  keep.value = twin.value;
+  for (; keep !== view; keep = keep.parentNode, twin = twin.parentNode) {
+    const all = [...twin.parentNode.childNodes], at = all.indexOf(twin);
+    for (const old of [...keep.parentNode.childNodes]) if (old !== keep) old.remove();
+    keep.before(...all.slice(0, at));
+    keep.after(...all.slice(at + 1));
+  }
 }
 function go(stage) { if (location.hash !== '#' + stage) location.hash = stage; else render(); }
 function route() {
-  const id = location.hash.slice(1);
-  if (id && !VIEWS[id]) return;
+  const id = location.hash.slice(1) || 'optimizer';
+  if (!VIEWS[id]) return;
   if (id !== 'optimizer') stop();
-  if (id) S.stage = id;
+  flush();
+  S.stage = id;
   $('view').scrollTop = 0;
   render();
 }
@@ -366,10 +413,12 @@ document.addEventListener('click', e => {
   const d = b.dataset;
   if (d.problem) return select(R.diagnostics.items[d.problem].span);
   if (d.level) { S.passes = [...LEVELS[d.level]]; S.step = 0; stop(); recompile(); return; }
-  if (b.id === 'run') { clearTimeout(pending); recompile(); go('output'); return; }
+  if (b.id === 'run') { recompile(); go('output'); return; }
+  flush();
+  if (!R.ok && (d.act || d.copy)) return;
   if (d.copy) {
     const text = d.copy === 'asm' ? R.riscv.text : compile(S.source, { passes: S.passes }).wasm.text;
-    navigator.clipboard.writeText(text).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Copy was blocked'; });
+    (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Copy was blocked'; });
     return;
   }
   if (d.act) { if (d.act !== 'play') stop(); ACTIONS[d.act](); }
@@ -382,13 +431,15 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t === code) return;
+  flush();
   if (t.dataset.pass) {
     S.passes = t.checked ? [...S.passes, t.dataset.pass] : S.passes.filter(p => p !== t.dataset.pass);
     stop(); recompile();
   } else if (t.id === 'sweep') { S.sweep = Number(t.value); render(); }
   else if (t.id === 'regstep') { S.regStep = Number(t.value); render(); }
-  else if (t.id === 'regs') { S.regs = Number(t.value); S.regStep = Infinity; R.riscv = emitRiscv(R.optimized, { registers: S.regs }); ranOutput = null; render(); }
-  else if (t.id === 'sample') { const s = SAMPLES.find(s => s.id === t.value); if (s) { S.source = code.value = s.source; S.fn = 'main'; S.step = 0; S.regStep = Infinity; stop(); $('editor').scrollTo(0, 0); recompile(); } }
+  else if (t.id === 'regs' && R.ok) { S.regs = Number(t.value); S.regStep = Infinity; R.riscv = emitRiscv(R.optimized, { registers: S.regs }); ranOutput = null; render(); }
+  else if (t.id === 'sample') { const s = SAMPLES.find(s => s.id === t.value); if (s) { S.source = code.value = s.source; S.fn = s.id === 'pressure' ? 'mix' : 'main'; S.step = 0; S.regStep = Infinity; stop(); $('editor').scrollTo(0, 0); recompile(); } }
 });
 
 // Pointing at a line anywhere lights up everything that came from it.
@@ -399,6 +450,7 @@ function light(line) {
   lit = line;
   if (line) document.querySelectorAll(`[data-line="${line}"]`).forEach(e => e.classList.add('on'));
 }
+const relight = () => { const line = lit; lit = null; light(line); };
 document.addEventListener('pointerover', e => {
   if (e.target === code) return;
   light(e.target.closest?.('[data-line]')?.dataset.line ?? null);

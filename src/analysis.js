@@ -139,7 +139,7 @@ export function liveness(fn) {
 
 // ---- The data-flow lab ---------------------------------------------------------
 // One generic solver, three classic problems. Every sweep is recorded so the
-// visualiser can replay how the sets grow (or shrink) to a fixed point.
+// visualizer can replay how the sets grow (or shrink) to a fixed point.
 
 export const DATAFLOW = {
   liveness: {
