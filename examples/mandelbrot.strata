@@ -1,0 +1,32 @@
+// Draws the Mandelbrot set in text.
+fn escape(cr: float, ci: float, limit: int): int {
+  let x = 0.0;
+  let y = 0.0;
+  let n = 0;
+  while (n < limit && x * x + y * y <= 4.0) {
+    let next = x * x - y * y + cr;
+    y = 2.0 * x * y + ci;
+    x = next;
+    n++;
+  }
+  return n;
+}
+
+fn shade(n: int): int {
+  if (n >= 200) { return '#'; }
+  if (n > 24) { return '+'; }
+  if (n > 9) { return ':'; }
+  if (n > 5) { return '.'; }
+  return ' ';
+}
+
+fn main() {
+  for (let row = 0; row < 24; row++) {
+    for (let col = 0; col < 64; col++) {
+      let cr = col / 24.0 - 2.0;
+      let ci = row / 10.0 - 1.15;
+      putc(shade(escape(cr, ci, 200)));
+    }
+    putc('\n');
+  }
+}

@@ -1,0 +1,24 @@
+// Many values live at once. Lower the register count to force spills.
+fn mix(a: int, b: int, c: int, d: int): int {
+  let p = a * b + c;
+  let q = b * c + d;
+  let r = c * d + a;
+  let s = d * a + b;
+  let t = p ^ q;
+  let u = q ^ r;
+  let v = r ^ s;
+  let w = s ^ p;
+  for (let i = 0; i < 100; i++) {
+    let old = t;
+    t = u + p;
+    u = v + q;
+    v = w + r;
+    w = old + s;
+  }
+  return p + q * 3 + r * 5 + s * 7 + (t ^ u ^ v ^ w);
+}
+
+fn main() {
+  print(mix(3, 5, 7, 11));
+  print(mix(2, 4, 6, 8));
+}

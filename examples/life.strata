@@ -1,0 +1,39 @@
+// A glider crossing a small wrapped grid.
+fn wrap(v: int, n: int): int {
+  return (v + n) % n;
+}
+
+fn step(cells: bool[], w: int, h: int): bool[] {
+  let next = new bool[w * h];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let around = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx == 0 && dy == 0) { continue; }
+          around += int(cells[wrap(y + dy, h) * w + wrap(x + dx, w)]);
+        }
+      }
+      next[y * w + x] = around == 3 || (around == 2 && cells[y * w + x]);
+    }
+  }
+  return next;
+}
+
+fn main() {
+  const w = 16;
+  const h = 8;
+  let cells = new bool[w * h];
+  cells[1] = true;
+  cells[w + 2] = true;
+  cells[2 * w] = true;
+  cells[2 * w + 1] = true;
+  cells[2 * w + 2] = true;
+  for (let g = 0; g < 12; g++) { cells = step(cells, w, h); }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (cells[y * w + x]) { write("[]"); } else { write(" ."); }
+    }
+    print();
+  }
+}

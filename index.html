@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Strata compiler</title>
+<meta name="claude:search" content="An interactive compiler explorer for Strata, a small programming language. Edit a program and follow it through tokens, syntax tree, control-flow graph, data-flow analysis, SSA optimization passes, register colouring, RISC-V and WebAssembly, then run it. White page with a metro-map pipeline; similar in spirit to Compiler Explorer.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="web/style.css">
+</head>
+<body>
+<header>
+  <h1>Strata</h1>
+  <label for="sample">Program</label>
+  <select id="sample"></select>
+  <div class="seg" id="level" role="group" aria-label="Optimization level">
+    <button data-level="0">-O0</button><button data-level="1">-O1</button><button data-level="2">-O2</button>
+  </div>
+  <button id="run" class="primary">Run</button>
+</header>
+<nav aria-label="Compiler stages" id="map"></nav>
+<main>
+  <section id="source" aria-label="Source program">
+    <div id="editor">
+      <div id="scroller">
+        <pre id="paint" aria-hidden="true"></pre>
+        <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="Strata source code"></textarea>
+      </div>
+    </div>
+    <div id="problems" aria-live="polite"></div>
+  </section>
+  <section id="stage" aria-live="off">
+    <div id="stagehead"><div><h2 id="title"></h2><p id="about"></p></div><div id="fns" class="tabs" role="group" aria-label="Function"></div></div>
+    <div id="view"></div>
+  </section>
+</main>
+<script type="module" src="web/app.js"></script>
+</body>
+</html>

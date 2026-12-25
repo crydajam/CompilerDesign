@@ -1,0 +1,18 @@
+// Counts the ways to place n queens, using bit masks.
+fn place(all: int, cols: int, left: int, right: int): int {
+  if (cols == all) { return 1; }
+  let count = 0;
+  let free = all & ~(cols | left | right);
+  while (free != 0) {
+    let bit = free & -free;
+    free ^= bit;
+    count += place(all, cols | bit, (left | bit) << 1, (right | bit) >> 1);
+  }
+  return count;
+}
+
+fn main() {
+  for (let n = 1; n <= 8; n++) {
+    print(n, "queens:", place((1 << n) - 1, 0, 0, 0));
+  }
+}

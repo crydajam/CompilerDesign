@@ -1,0 +1,28 @@
+// Every optimisation finds something to do here.
+fn square(x: int): int {
+  return x * x;
+}
+
+fn sumTo(n: int, acc: int): int {
+  if (n == 0) { return acc; }
+  return sumTo(n - 1, acc + n);     // tail call
+}
+
+fn main() {
+  const size = 4 * 16;              // constant
+  const debug = false;
+  let data = new int[size];
+
+  for (let i = 0; i < len(data); i++) {
+    let scale = square(size) / 8;   // same every time round
+    data[i] = i * scale + i * scale;
+    if (debug) { print("never", i); }
+  }
+
+  let total = 0;
+  for (let i = 0; i < len(data); i++) {
+    total += data[i] % 1000;
+  }
+  print("total", total);
+  print("sum to 1000 is", sumTo(1000, 0));
+}
