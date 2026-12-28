@@ -54,7 +54,7 @@ jobs:
             - Do not invent problems either. Finding nothing wrong is a valid result.
 
             How to work:
-            1. Run `gh pr view ${{ github.event.pull_request.number }} --comments` and
+            1. Run `gh pr view ${{ github.event.pull_request.number }} --json title,body,comments` and
                `gh pr diff ${{ github.event.pull_request.number }}`.
             2. Read the changed files in full, the code that calls them, and the project's README
                and contributing notes. The pull request's code is checked out here.
