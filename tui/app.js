@@ -362,7 +362,9 @@ const help = (runtime, w) => [
 export function start({ source, name, runtime }) {
   const { stdin, stdout } = process;
   let shown = [], closed = false;
-  const app = new App({ columns: stdout.columns, rows: stdout.rows, source, name, runtime, onChange: () => draw(), onQuit: () => quit(0) });
+  // Serial lines and some containers report a window of 0 by 0.
+  const size = () => ({ columns: stdout.columns || 80, rows: stdout.rows || 24 });
+  const app = new App({ ...size(), source, name, runtime, onChange: () => draw(), onQuit: () => quit(0) });
   // Write only the rows that changed, as one update.
   function draw() {
     if (closed) return;
@@ -386,7 +388,7 @@ export function start({ source, name, runtime }) {
   process.on('uncaughtException', e => { restore(); console.error(e); process.exit(1); });
   stdin.on('end', () => quit(0));
   stdout.on('error', () => process.exit(1)); // the terminal is gone
-  stdout.on('resize', () => { app.columns = stdout.columns; app.rows = stdout.rows; shown = []; draw(); });
+  stdout.on('resize', () => { Object.assign(app, size()); shown = []; draw(); });
   // Alternate screen, so the shell's own screen comes back untouched; bracketed paste.
   stdout.write('\x1b[?1049h\x1b[2J\x1b[?2004h');
   stdin.setRawMode(true);
