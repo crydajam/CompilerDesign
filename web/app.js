@@ -1,14 +1,15 @@
 // The visualizer. Each stage is a function that returns HTML for the current
 // compilation; the shared shell handles editing, routing and highlighting.
 
-import { compile, frontend, runWasm, simulate, LEVELS } from '../src/compiler.js';
+import { compile, frontend, LEVELS } from '../src/compiler.js';
 import { PASSES } from '../src/optimizer.js';
 import { fnLines, countInstrs } from '../src/ir.js';
 import { DATAFLOW, solveDataflow, dominators, dominanceFrontiers, findLoops } from '../src/analysis.js';
-import { interpret, Machine, Trap, format } from '../src/interp.js';
+import { interpret, Machine, format } from '../src/interp.js';
 import { emitRiscv, formatInstr, INT_POOL } from '../src/riscv.js';
 import { KEYWORDS } from '../src/lexer.js';
 import { SAMPLES } from '../src/samples.js';
+import { STAGES, diff, moduleAt, nextChange, stepMachine, replayAllocation, assignment, asmOf, watOf, measure } from '../src/explore.js';
 import { drawCfg, drawInterference, layoutInterference, esc, PALETTE } from './graphs.js';
 
 const $ = id => document.getElementById(id);
@@ -30,17 +31,6 @@ const STATIONS = [
   ['tokens', 'Tokens', 60, 60], ['tree', 'Syntax tree', 185, 60], ['graph', 'Flow graph', 325, 60], ['dataflow', 'Data flow', 460, 60], ['optimizer', 'Optimizer', 595, 60],
   ['wasm', 'WebAssembly', 830, 30], ['registers', 'Registers', 765, 88], ['riscv', 'RISC-V', 895, 88], ['output', 'Run', 1030, 60],
 ];
-const INFO = {
-  tokens: ['Tokens', 'The lexer cuts the text into words. Names are then resolved to symbols with types.'],
-  tree: ['Syntax tree', 'The parser recovers the structure; the checker adds a type to every expression'],
-  graph: ['Flow graph', 'Statements become simple instructions in basic blocks, joined by jumps'],
-  dataflow: ['Data flow', 'Facts travel along the graph until nothing changes. Move through the sweeps to watch.'],
-  optimizer: ['Optimizer', 'Each pass rewrites the SSA form and says why. Step through them.'],
-  registers: ['Registers', 'Values that are live together need different registers: a graph-colouring problem'],
-  riscv: ['RISC-V', 'Assembly for RV32IMD, using the registers chosen by the colouring'],
-  wasm: ['WebAssembly', 'The graph is turned back into nested blocks and loops, then encoded to bytes'],
-  output: ['Run and compare', 'The program runs as WebAssembly. A RISC-V simulator measures each optimization level.'],
-};
 $('map').innerHTML = `<svg viewBox="0 0 1080 104">
   <path stroke="var(--l-amber)" d="M640 57H680L707 30H930L957 57H1030"/><path stroke="var(--l-green)" d="M640 63H680L705 88H932L957 63H1030"/>
   <path stroke="var(--l-red)" d="M60 60H255"/><path stroke="var(--l-blue)" d="M255 60H640"/>
@@ -113,26 +103,6 @@ const tint = s => esc(s).replace(/%[\w.$]+/g, m => `<span class="reg">${m}</span
 const rows = lines => lines.map(l => `<span class="row ${l.cls ?? ''}"${l.line ? ` data-line="${l.line}"` : ''}>${l.html}</span>`).join('');
 const currentFn = module => module.get(S.fn) ?? module.get('main');
 
-// Line diff by longest common subsequence.
-function diff(a, b) {
-  // Most of a long function is untouched: only compare the part between the first and last change.
-  let head = 0, tail = 0;
-  while (head < a.length && head < b.length && a[head].text === b[head].text) head++;
-  while (tail < a.length - head && tail < b.length - head && a.at(-1 - tail).text === b.at(-1 - tail).text) tail++;
-  const same = l => ({ ...l, cls: 'same' }), end = b.slice(b.length - tail).map(same), out = b.slice(0, head).map(same);
-  a = a.slice(head, a.length - tail);
-  b = b.slice(head, b.length - tail);
-  const n = a.length, m = b.length, t = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) t[i][j] = a[i].text === b[j].text ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
-  let i = 0, j = 0;
-  while (i < n || j < m) {
-    if (i < n && j < m && a[i].text === b[j].text) { out.push({ ...b[j++], cls: 'same' }); i++; }
-    else if (i < n && (j >= m || t[i + 1][j] >= t[i][j + 1])) out.push({ ...a[i++], cls: 'del' });
-    else out.push({ ...b[j++], cls: 'add' });
-  }
-  return out.concat(end);
-}
-
 // ---- Stages ----------------------------------------------------------------------------
 
 const VIEWS = {
@@ -165,8 +135,7 @@ const VIEWS = {
   },
 
   graph() {
-    const ssa = R.steps.find(s => s.id === 'ssa');
-    const at = { lowered: R.ir, ssa: ssa ? new Map([...R.ir.keys()].map(k => [k, ssa.functions.get(k)?.after ?? R.ir.get(k)])) : R.ir, opt: R.optimized }[S.irForm];
+    const at = moduleAt(R, S.irForm);
     const m = S.machine;
     if (m && m.form !== S.irForm) S.machine = null;
     const frame = S.machine?.frame;
@@ -231,41 +200,21 @@ const VIEWS = {
   registers() {
     const a = R.riscv.allocations.get(S.fn) ?? R.riscv.allocations.get('main'), g = a[S.bank];
     const adj = new Map([...g.adj].map(([k, v]) => [k, new Set(v)]));
-    const steps = g.steps.filter(s => s.type !== 'coalesce'), merged = g.steps.filter(s => s.type === 'coalesce');
-    S.regStep = Math.min(S.regStep, steps.length);
-    const state = new Map(), stack = [];
-    steps.slice(0, S.regStep).forEach((s, i, all) => {
-      const active = i === all.length - 1 && S.regStep < steps.length;
-      if (s.type === 'simplify' || s.type === 'maybe-spill') { stack.push(s.node); state.set(s.node, { gone: true, active }); }
-      else { stack.pop(); state.set(s.node, s.type === 'spill' ? { spill: true, active } : { color: s.color, active }); }
-    });
-    const s = steps[S.regStep - 1];
+    const { at, last, merged, state, stack, say } = replayAllocation(g, S.regStep);
+    S.regStep = at;
     const name = c => g.registers[c].name;
-    const say = !s ? 'Nothing removed yet' : {
-      simplify: `%${s.node} has ${s.degree} neighbour${s.degree === 1 ? '' : 's'}, fewer than ${g.registers.length}, so it can always be coloured later. It goes on the stack.`,
-      'maybe-spill': `Every node has ${g.registers.length} or more neighbours. %${s.node} is the cheapest to lose, so it goes on the stack and we hope.`,
-      color: `%${s.node} comes off the stack and takes ${s.color !== undefined && name(s.color)}.${g.crossesCall.has(s.node) ? ' It is live across a call, so it needs a register the callee preserves.' : ''}`,
-      spill: `%${s.node} finds no free register. It lives on the stack instead.`,
-    }[s.type];
     // The layout is quadratic, and hundreds of nodes could not be read anyway.
     const picture = adj.size > 150 ? `<p class="empty">${adj.size} values are too many to draw. The assignment is below.</p>` : drawInterference(adj, g.layout ??= layoutInterference(adj), state);
-    const by = new Map();
-    for (const v of g.graph.keys()) { const c = g.colorOf(v), k = c === undefined ? 'spilled' : c; (by.get(k) ?? by.set(k, []).get(k)).push(v); }
     return `<div class="bar">${seg('bank', [['ints', 'Integer'], ['floats', 'Float']], S.bank)}<label for="regs">Registers</label><input type="range" id="regs" min="2" max="${INT_POOL.length}" value="${S.regs}"><output>${S.regs}, ${g.spilled.length ? `${g.spilled.length} spilled` : 'none spilled'}</output></div>
-      ${adj.size ? `<div class="bar"><button data-act="reg-" ${S.regStep ? '' : 'disabled'}>Back</button><button data-act="reg+" ${S.regStep < steps.length ? '' : 'disabled'}>Next</button><input type="range" id="regstep" min="0" max="${steps.length}" value="${S.regStep}" aria-label="Colouring step"><output>Step ${S.regStep} of ${steps.length}</output></div>
-      <p>${S.regStep === steps.length ? `<b>Finished.</b> ` : ''}${esc(say)}</p>${picture}
+      ${adj.size ? `<div class="bar"><button data-act="reg-" ${S.regStep ? '' : 'disabled'}>Back</button><button data-act="reg+" ${at < last ? '' : 'disabled'}>Next</button><input type="range" id="regstep" min="0" max="${last}" value="${at}" aria-label="Colouring step"><output>Step ${at} of ${last}</output></div>
+      <p>${at === last ? `<b>Finished.</b> ` : ''}${esc(say)}</p>${picture}
       <p class="note">Joined values are live at the same time. ${stack.length ? `Stack, top first: ${esc(stack.toReversed().slice(0, 12).join(', '))}${stack.length > 12 ? ', …' : ''}` : ''}</p>
-      <div class="two"><div><h3>Assignment</h3><table><tbody>${[...by].sort((x, y) => (x[0] === 'spilled') - (y[0] === 'spilled') || x[0] - y[0]).map(([c, vs]) => `<tr><td class="m">${c === 'spilled' ? 'stack' : `<span class="swatch" style="background:${PALETTE[c % PALETTE.length]}"></span> ${name(c)}`}</td><td class="m">${vs.map(v => '%' + esc(v)).join(', ')}</td></tr>`).join('')}</tbody></table></div>
+      <div class="two"><div><h3>Assignment</h3><table><tbody>${assignment(g).map(([c, vs]) => `<tr><td class="m">${c === 'spilled' ? 'stack' : `<span class="swatch" style="background:${PALETTE[c % PALETTE.length]}"></span> ${name(c)}`}</td><td class="m">${vs.map(v => '%' + esc(v)).join(', ')}</td></tr>`).join('')}</tbody></table></div>
       <div><h3>Copies removed by coalescing</h3>${merged.length ? `<ul class="notes">${merged.map(m => `<li>%${esc(m.node)} shares a register with %${esc(m.into)}</li>`).join('')}</ul>` : '<p class="note">None in this function</p>'}</div></div>` : `<p class="empty">This function has no ${S.bank === 'floats' ? 'float' : 'integer'} values to place</p>`}`;
   },
 
   riscv() {
-    const start = R.riscv.lines.findIndex(l => l.label === S.fn);
-    let lines = R.riscv.lines;
-    if (start >= 0) {
-      const end = lines.findIndex((l, i) => i > start && l.label && !l.label.startsWith(S.fn + '.'));
-      lines = lines.slice(start, end < 0 ? undefined : end);
-    }
+    const lines = asmOf(R.riscv, S.fn);
     const asm = s => esc(s).replace(/^(\s+)(\S+)/, '$1<b>$2</b>').replace(/\b(zero|ra|sp|[ast]\d+|f[ast]\d+)\b/g, '<span class="reg">$1</span>');
     return `<div class="bar"><button data-copy="asm">Copy all</button><output>${lines.filter(l => l.m).length} instructions in this function</output></div>
       <pre class="code">${rows(lines.map(l => ({ html: l.label ? `<span class="lab">${esc(l.label)}:</span>` : asm(formatInstr(l)), line: l.line })))}</pre>`;
@@ -273,9 +222,7 @@ const VIEWS = {
 
   wasm() {
     const w = compile(S.source, { passes: S.passes }).wasm;
-    const all = w.text.split('\n');
-    const start = all.findIndex(l => l.startsWith(`  (func $${S.fn}`) && !/[\w]/.test(l[`  (func $${S.fn}`.length] ?? ''));
-    const text = start < 0 ? all : all.slice(start, all.indexOf('  )', start) + 1);
+    const text = watOf(w.text, S.fn);
     const wat = s => esc(s).replace(/\b(block|loop|if|else|end|br_if|br|return|call)\b/, '<span class="kw">$1</span>').replace(/\$[\w.]+/g, '<span class="reg">$&</span>').replace(/ (-?\d[\d.e+-]*)$/, ' <span class="num">$1</span>');
     const hex = [];
     for (let i = 0; i < w.bytes.length; i += 16) {
@@ -286,13 +233,12 @@ const VIEWS = {
   },
 
   output() {
-    if (!ranOutput) ranOutput = execute();
-    const { result, engine, levels, maxCycles } = ranOutput;
+    ranOutput ??= measure(R, { passes: S.passes, registers: S.regs });
+    const { result, engine, levels, maxCycles, partial } = ranOutput;
     const max = Math.max(...levels.map(l => l.cycles), 1), cur = l => (l.current ? 'cur' : '');
-    const stopped = levels.some(l => l.trap?.code === 5);
     return `<pre class="console">${esc(result.output)}${result.trap ? `<span class="trap">${result.output && !result.output.endsWith('\n') ? '\n' : ''}Runtime error: ${esc(result.trap.message)}</span>` : ''}${!result.output && !result.trap ? 'The program printed nothing' : ''}</pre>
       <p class="note">${engine === 'wasm' ? `Ran as WebAssembly in ${result.time < 0.1 ? 'under 0.1' : result.time.toFixed(1)} ms` : 'This browser blocks WebAssembly here, so the RISC-V simulator ran the program'}</p>
-      ${stopped ? `<p class="note">The simulator stopped at its ${maxCycles / 1e6} million cycle limit, so these figures are partial and cannot be compared.</p>` : ''}
+      ${partial ? `<p class="note">The simulator stopped at its ${maxCycles / 1e6} million cycle limit, so these figures are partial and cannot be compared.</p>` : ''}
       <div class="two wide"><div><h3>Estimated cycles</h3><div class="bars">${levels.map(l => `<span>${l.name}</span><div class="${cur(l)}"><i style="width:${(80 * l.cycles) / max}%"></i>${num(l.cycles)}</div>`).join('')}</div>
         <p class="note">A simple cost model: most instructions 1, memory 2, multiply 3, divide 20, plus 1 for a taken branch</p></div>
       <div><h3>Instructions executed</h3><table class="figures"><thead><tr><th>Level</th><th>All</th><th>Loads and stores</th></tr></thead><tbody>${
@@ -300,27 +246,11 @@ const VIEWS = {
   },
 };
 
-function execute() {
-  let result, engine = 'wasm', printed = 0;
-  const write = s => { if ((printed += s.length) > 1e6) throw Object.assign(new Trap(5), { message: 'stopped after printing a million characters' }); };
-  try { result = runWasm(R.wasm, { timeLimit: 1500, write }); } catch { engine = 'riscv'; result = simulate(R.riscv, { maxCycles: 1e8 }); }
-  if (result.output.length > 1e5) result.output = `${result.output.slice(0, 1e5)}\n… and ${num(result.output.length - 1e5)} more characters\n`;
-  // A program that never ends needs no long measurement.
-  const maxCycles = result.trap?.code === 5 ? 1e7 : 6e7;
-  const measure = riscv => ({ ...simulate(riscv, { maxCycles }), output: null });
-  const configs = [['-O0', LEVELS[0]], ['-O1', LEVELS[1]], ['-O2', LEVELS[2]]];
-  const same = p => p.length === S.passes.length && p.every(x => S.passes.includes(x));
-  const levels = configs.map(([name, p]) => ({ name, current: same(p), ...measure(emitFor(p)) }));
-  if (!levels.some(l => l.current)) levels.push({ name: 'Yours', current: true, ...measure(R.riscv) });
-  return { result, engine, levels, maxCycles };
-}
-const emitFor = passes => compile(S.source, { passes, registers: S.regs }).riscv;
-
 // ---- Shell ---------------------------------------------------------------------------------
 
 const PER_FUNCTION = new Set(['tree', 'graph', 'dataflow', 'registers', 'riscv', 'wasm']);
 function render() {
-  const [title, about] = INFO[S.stage];
+  const [title, about] = STAGES[S.stage];
   $('title').textContent = title;
   $('about').textContent = about;
   for (const a of document.querySelectorAll('nav a')) a.dataset.stage === S.stage ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
@@ -373,28 +303,20 @@ function route() {
 }
 function stop() { clearInterval(timer); timer = null; }
 function advance(by) {
-  // Skip passes that changed nothing.
-  let i = S.step + by;
-  while (R.steps[i] && !R.steps[i].changed) i += by;
-  if (R.steps[i]) { S.step = i; return true; }
-  S.step = by > 0 ? R.steps.length - 1 : 0;
-  return false;
+  const { step, more } = nextChange(R.steps, S.step, by);
+  S.step = step;
+  return more;
 }
 function machineStep(wholeBlock) {
   if (!S.machine) {
-    const ssa = R.steps.find(s => s.id === 'ssa');
-    const module = S.irForm === 'opt' ? R.optimized : S.irForm === 'ssa' && ssa ? new Map([...R.ir].map(([k, f]) => [k, ssa.functions.get(k)?.after ?? f])) : R.ir;
-    S.machine = new Machine(module);
+    S.machine = new Machine(moduleAt(R, S.irForm));
     S.machine.form = S.irForm;
     S.machine.trap = null;
     return;
   }
   const m = S.machine;
   if (m.done || m.trap) { S.machine = null; return; }
-  try {
-    const block = m.frame.block, depth = m.frames.length;
-    do m.step(); while (wholeBlock && !m.done && m.frame.block === block && m.frames.length === depth && m.frame.ip > 0);
-  } catch (e) { if (!(e instanceof Trap)) throw e; m.trap = e; }
+  stepMachine(m, wholeBlock);
 }
 
 const ACTIONS = {
