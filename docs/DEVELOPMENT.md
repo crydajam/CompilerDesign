@@ -6,13 +6,19 @@ You need Node.js 22 or newer. The compiler, tests and visualizer have no depende
 
 ```
 bin/strata.js       command line
+run.sh, run.ps1     launchers that install nothing (Linux and macOS, Windows)
 src/                the compiler (runs in Node and in the browser)
   compiler.js       connects the stages; start reading here
   passes/           optimizer passes
+  explore.js        stage texts and replay logic shared by both visualizers
   samples.js        the example programs
 web/                the visualizer
   app.js            one function per stage in VIEWS, plus editing and routing
   graphs.js         flow graph and interference graph drawing
+tui/                the terminal app
+  app.js            state, keys, editor, drawing
+  views.js          one function per stage in VIEWS
+  text.js           colors, and measuring and cutting styled text
 tests/              node:test suites
 tools/              server, fuzzer, RISC-V verifier, example export
 examples/           the programs from src/samples.js as files
@@ -26,6 +32,7 @@ The files in `src/` follow the order of the pipeline. The [README](../README.md#
 | Command | What it does |
 |---|---|
 | `npm start` | serves the visualizer on port 8080 (`PORT=3000 npm start` to change it) |
+| `npm run tui` | starts the terminal app |
 | `npm test` | runs every test |
 | `npm run fuzz -- 1000 42` | compares 1000 random programs, starting from seed 42 |
 | `npm run examples` | rewrites `examples/` from `src/samples.js` |
@@ -55,7 +62,7 @@ After any change to `src/`, run `npm test` and then `npm run fuzz -- 500` with a
 2. Add an entry to `PASSES` in `src/optimizer.js` with an `id`, a `name`, a sentence for `about`, and `run`. Position in the list is the order of execution. `-O2` includes every pass.
 3. Add a test in `tests/optimizer.test.js`. `optimized(source, 'your-id')` runs only that pass, with the verifier on, and checks that the output did not change.
 
-The visualizer picks up the new pass by itself.
+Both visualizers pick up the new pass by themselves.
 
 Rules a pass must keep:
 
@@ -73,6 +80,12 @@ Rules a pass must keep:
 5. `src/ir.js`: define its result in `evaluate`, which the constant folder and interpreter share. Add it to `PURE`, and to `COMMUTATIVE` if that applies.
 6. `src/riscv.js` and `src/wasm.js`: emit it.
 7. Extend the generator in `tools/fuzz.js` and update [LANGUAGE.md](LANGUAGE.md).
+
+## Changing the launchers
+
+`run.sh` must stay plain POSIX `sh`, and `run.ps1` must work in PowerShell 5.1. Only one function in each deletes a folder (`wipe`, `Remove-Ours`), and it refuses anything that is not a folder the launcher made. Keep it that way.
+
+The *Launchers* check on pull requests runs both without an installed Node.js on Linux, Alpine, macOS and Windows, and fails if a folder is left behind.
 
 ## Adding an example
 

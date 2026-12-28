@@ -1,0 +1,85 @@
+# Runs the launchers the way a new user would: without an installed Node.js.
+name: Launchers
+
+on:
+  pull_request:
+    paths: [run.sh, run.ps1, 'bin/**', 'src/**', 'tui/**', 'tests/**', .github/workflows/launchers.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: launchers-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  STRATA_RUNTIME: portable
+  STRATA_REF: ${{ github.event.pull_request.head.sha }}
+  GH_TOKEN: ${{ github.token }} # for the download while the repository is private
+
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Use this copy
+        run: sh run.sh run examples/tour.strata | grep 'sum to 1000 is 500500'
+      - name: Download everything, as with curl | sh
+        run: cat run.sh | sh -s -- run examples/tour.strata | grep 'sum to 1000 is 500500'
+      - name: Open the terminal app and quit
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then set -- script -q /dev/null sh run.sh; else set -- script -qec 'sh run.sh' /dev/null; fi
+          (sleep 25; printf 9; sleep 3; printf q) | "$@" > screen.txt
+          grep -q Optimizer screen.txt && grep -q 'Estimated cycles' screen.txt
+      - name: Nothing is left behind
+        run: "! ls -d \"${TMPDIR:-/tmp}\"/strata.* /tmp/strata.* 2>/dev/null | grep ."
+      - name: Tests
+        if: runner.os == 'Linux'
+        run: STRATA_RUNTIME= npm test
+
+  alpine:
+    runs-on: ubuntu-latest
+    container: alpine:3.21
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Say what is missing
+        run: sh run.sh run examples/tour.strata 2>&1 | grep 'apk add libstdc++'
+      - name: Run with only the C++ library added
+        run: |
+          apk add --no-cache libstdc++
+          sh run.sh run examples/tour.strata | grep 'sum to 1000 is 500500'
+          ! ls -d /tmp/strata.* 2>/dev/null | grep .
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: powershell # Windows PowerShell 5.1, the one every Windows has
+    steps:
+      - uses: actions/checkout@v6
+      - name: Use this copy
+        run: |
+          $out = .\run.ps1 run examples\tour.strata
+          if ("$out" -notmatch 'sum to 1000 is 500500') { throw "wrong output: $out" }
+      - name: Download everything, as with irm | iex
+        run: |
+          # `iex` takes no arguments, so it starts the terminal app, which stops here for want of a terminal.
+          $ErrorActionPreference = 'Continue'
+          Get-Content -Raw run.ps1 | iex
+          if ($LASTEXITCODE -ne 2) { throw "expected exit code 2, got $LASTEXITCODE" }
+          $out = & ([scriptblock]::Create((Get-Content -Raw run.ps1))) run examples\tour.strata
+          if ("$out" -notmatch 'sum to 1000 is 500500') { throw "wrong output: $out" }
+          exit 0
+      - name: Clear up after a run that was cut off
+        run: |
+          $old = Join-Path ([IO.Path]::GetTempPath()) 'strata.0123456789ab'
+          [void](New-Item -ItemType Directory $old); Set-Content "$old\strata.pid" 999999
+          [void](.\run.ps1 run examples\tour.strata)
+          if (Get-ChildItem ([IO.Path]::GetTempPath()) -Filter 'strata.*') { throw 'a folder was left behind' }

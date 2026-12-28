@@ -5,6 +5,7 @@ import { showFn } from '../src/ir.js';
 import { interpret } from '../src/interp.js';
 
 const HELP = `strata <command> <file.strata> [options]
+strata tui [file.strata]     every stage in one terminal app
 
   run       compile and run            tokens    show the tokens
   ast       show the syntax tree       ir        show the lowered IR
@@ -19,6 +20,14 @@ const HELP = `strata <command> <file.strata> [options]
 const args = process.argv.slice(2);
 const [command, file] = args.filter((a, n) => !a.startsWith('-') && args[n - 1] !== '-o');
 const option = name => args.find(a => a.startsWith(`--${name}=`))?.split('=')[1];
+if (command === 'tui') {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) { console.error('strata: the terminal app needs a terminal'); process.exit(2); }
+  let source;
+  if (file) try { source = readFileSync(file, 'utf8'); } catch { console.error(`strata: cannot read ${file}`); process.exit(2); }
+  const { start } = await import('../tui/app.js');
+  start({ source, name: file, runtime: process.env.STRATA_NOTE ?? 'Running from your copy of the project.' });
+  await new Promise(() => {}); // until the app quits
+}
 if (!command || !file) { console.log(HELP); process.exit(args.includes('--help') ? 0 : 2); }
 
 let source;
