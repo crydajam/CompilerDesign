@@ -88,7 +88,7 @@ For live variables: `out[B] = ∪ in[S]` over successors, `in[B] = gen[B] ∪ (o
 
 **Q: Why does it stop?** The sets only grow (union) or only shrink (intersection), and they are finite.
 
-**Q: Why do available expressions start with everything?** The meet is intersection and the loop is solved from an optimiztic start. Starting from the empty set would lose every fact that has to travel round a loop.
+**Q: Why do available expressions start with everything?** The meet is intersection and the loop is solved from an optimistic start. Starting from the empty set would lose every fact that has to travel round a loop.
 
 **Q: What is a dominator?** A dominates B if every path from the entry to B passes through A. `dominators` uses the iterative algorithm of Cooper, Harvey and Kennedy.
 
@@ -323,7 +323,7 @@ The cost of a value is its number of uses and definitions, each weighted by 10 f
 | 4 | 3972 | 2066 | 6274 |
 | 2 | 5194 | 3294 | 8724 |
 
-**Q: What did Briggs add to Chaitin?** *Optimiztic colouring.* Chaitin spills as soon as simplify gets stuck. Briggs pushes the node anyway, because its neighbours may share colours and leave one free. With 8 registers, `mix` in this example has four potential spills (`p`, `q`, `r`, `s`) but only two real ones (`p`, `q`).
+**Q: What did Briggs add to Chaitin?** *Optimistic colouring.* Chaitin spills as soon as simplify gets stuck. Briggs pushes the node anyway, because its neighbours may share colours and leave one free. With 8 registers, `mix` in this example has four potential spills (`p`, `q`, `r`, `s`) but only two real ones (`p`, `q`).
 
 **Q: Why is coalescing "conservative"?** A merged node has more neighbours and might not be colourable. Briggs' test merges only if the result has fewer than K neighbours of degree K or more.
 

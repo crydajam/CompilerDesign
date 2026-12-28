@@ -94,7 +94,7 @@ jobs:
           fi
           jq -r --arg sha "${SHA:0:7}" '
             def list: map("- `\(.location)`: \(.problem)") | join("\n");
-            "## Claude review: " + (if .blocking == [] then "✅ no blocking problems" else "❌ changes needed" end),
+            "## Claude review: " + (if .blocking == [] then "no blocking problems" else "changes needed" end),
             "", .summary,
             (if .blocking == [] then empty else "", "**Blocking**", "", (.blocking | list) end),
             (if (.suggestions // []) == [] then empty else "", "**Suggestions**", "", (.suggestions | list) end),
