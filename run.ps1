@@ -50,9 +50,12 @@
     [Net.ServicePointManager]::SecurityProtocol = $oldTls -bor [Net.SecurityProtocolType]::Tls12
     # Folders left by a run whose window was closed before it could clean up.
     foreach ($old in Get-ChildItem $temp -Directory -Filter 'strata.*' -ErrorAction SilentlyContinue) {
-      $mark = Join-Path $old.FullName 'strata.pid'
-      if (-not (Test-Path $mark) -or (Get-Process -Id ([int](Get-Content $mark)) -ErrorAction SilentlyContinue)) { continue }
-      try { Remove-Ours $old.FullName } catch { }
+      # Leave it if anything is odd: a leftover folder must never stop a new run.
+      try {
+        $owner = 0
+        if (-not [int]::TryParse("$(Get-Content (Join-Path $old.FullName 'strata.pid') -ErrorAction Stop)", [ref]$owner)) { continue }
+        if (-not (Get-Process -Id $owner -ErrorAction SilentlyContinue)) { Remove-Ours $old.FullName }
+      } catch { }
     }
 
     if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'bin/strata.js'))) { $app = $PSScriptRoot }

@@ -113,9 +113,10 @@ test('run.sh uses this copy and leaves nothing behind; it clears only its own de
   folder('strata.liverun1', process.pid);   // ours, still running
   folder('strata.unmarked');                // same kind of name, but not marked as ours
   folder('other.deadrun1', dead);           // marked, but not our name
+  folder('strata.garbled1', 'garbage');     // a damaged mark
   const run = (...args) => spawnSync('sh', [join(root, 'run.sh'), ...args], { encoding: 'utf8', env: { ...process.env, TMPDIR: temp } });
   assert.equal(run('run', join(root, 'examples/tour.strata')).stdout, 'total 26384\nsum to 1000 is 500500\n');
-  assert.deepEqual(readdirSync(temp).sort(), ['other.deadrun1', 'strata.liverun1', 'strata.unmarked']);
+  assert.deepEqual(readdirSync(temp).sort(), ['other.deadrun1', 'strata.garbled1', 'strata.liverun1', 'strata.unmarked']);
   assert.equal(run('run', 'missing.strata').status, 2);
   assert.ok(existsSync(join(root, 'bin/strata.js')));
 });

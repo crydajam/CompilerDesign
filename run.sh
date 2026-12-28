@@ -55,8 +55,9 @@ make_folder() {
 sweep() {
   for base in "${TMPDIR:-/tmp}" /tmp /var/tmp "${XDG_RUNTIME_DIR:-/tmp}"; do
     for old in "${base%/}"/strata.????????; do
-      [ -f "$old/strata.pid" ] || continue
-      kill -0 "$(cat "$old/strata.pid")" 2>/dev/null || wipe "$old"
+      owner=$(cat "$old/strata.pid" 2>/dev/null)
+      case $owner in '' | *[!0-9]*) continue ;; esac # leave it if anything is odd
+      kill -0 "$owner" 2>/dev/null || wipe "$old"
     done
   done
 }
