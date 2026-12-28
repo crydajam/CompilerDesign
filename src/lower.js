@@ -173,7 +173,7 @@ function lowerFunction(ast) {
     return result;
   }
 
-  // Conditions branch directly instead of materialising a bool.
+  // Conditions branch directly instead of materializing a bool.
   function condition(e, yes, no) {
     if (e.kind === 'Bool') return jump(e.value ? yes : no);
     if (e.kind === 'Unary' && e.op === '!') return condition(e.operand, no, yes);

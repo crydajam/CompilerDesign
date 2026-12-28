@@ -102,7 +102,7 @@ export function drawCfg(fn, { heat, now, pc, title = 'Control-flow graph' } = {}
 const clip = s => (s.length > MAX ? s.slice(0, MAX - 1) + '…' : s);
 
 export const PALETTE = ['#e6261f', '#0a5cff', '#ffb400', '#00a05a', '#8b3dff', '#ff7ab6', '#00a7b5', '#8a5a2b', '#9fcf00', '#ff7a1a', '#5b6b8c', '#b5005f', '#4cc3ff', '#c9b37e', '#2f7d6d'];
-const darkText = new Set(['#ffb400', '#9fcf00', '#ff7ab6', '#4cc3ff', '#c9b37e', '#ff7a1a']);
+const darkText = new Set(['#ffb400', '#00a05a', '#00a7b5', '#9fcf00', '#ff7ab6', '#4cc3ff', '#c9b37e', '#ff7a1a']);
 
 const pillWidth = id => Math.max(38, id.length * 8 + 22);
 
@@ -152,7 +152,8 @@ export function drawInterference(adj, { at, W, H }, state) {
     const p = at.get(id), s = state.get(id) ?? {}, w = pillWidth(id);
     const fill = s.spill ? 'var(--bg)' : s.color !== undefined ? PALETTE[s.color % PALETTE.length] : 'var(--bg)';
     const ink = s.color !== undefined ? (darkText.has(fill) ? '#111' : '#fff') : 'var(--ink)';
-    svg += `<g opacity="${s.gone ? 0.35 : 1}"><rect x="${p.x - w / 2}" y="${p.y - 15}" width="${w}" height="30" rx="15" fill="${fill}" stroke="${s.active || s.spill ? 'var(--l-red)' : 'var(--ink)'}" stroke-width="${s.active ? 5 : 2}" ${s.spill ? 'stroke-dasharray="5 4"' : ''}/>
+    svg += `<g opacity="${s.gone ? 0.35 : 1}"><rect x="${p.x - w / 2}" y="${p.y - 15}" width="${w}" height="30" rx="15" fill="${fill}" stroke="${s.spill ? 'var(--l-red)' : 'var(--ink)'}" stroke-width="1.5" ${s.spill ? 'stroke-dasharray="5 4"' : ''}/>
+      ${s.active ? `<rect x="${p.x - w / 2 - 5}" y="${p.y - 20}" width="${w + 10}" height="40" rx="20" fill="none" stroke="var(--l-blue)" stroke-width="3"/>` : ''}
       <text x="${p.x}" y="${p.y + 4.5}" text-anchor="middle" style="fill:${ink}">${esc(id)}</text></g>`;
   }
   return `<div class="graph"><svg class="fit" viewBox="0 0 ${W} ${H}" width="${W}" role="img" aria-label="Interference graph">${svg}</svg></div>`;

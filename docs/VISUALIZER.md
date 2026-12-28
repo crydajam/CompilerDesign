@@ -30,7 +30,7 @@ The table below the graph lists dominators, dominance frontiers and loops.
 
 ![Live variables after the first sweep on the prime sieve](images/dataflow.png)
 
-Choose live variables, reaching definitions or available expressions. Move through the sweeps to watch the sets change. New facts are red. The analysis is finished when a sweep changes nothing.
+Choose live variables, reaching definitions or available expressions. Move through the sweeps to watch the sets change. New facts are blue. The analysis is finished when a sweep changes nothing.
 
 This stage uses the lowered code, before SSA, because that is where these problems are interesting.
 
@@ -38,7 +38,7 @@ This stage uses the lowered code, before SSA, because that is where these proble
 
 ![One optimizer step with a before and after comparison and the reason for each change](images/optimizer.png)
 
-Each bar is one run of one pass, and its height is the size of the program afterwards. Blue passes changed something, grey ones did not, and red is the current step. The comparison shows removed and added instructions. The list beside it gives the reason for each change.
+Each bar is one run of one pass, and its height is the size of the program afterwards. Blue is the current step. Dark grey passes changed something, light grey ones did not. The comparison shows removed and added instructions. The list beside it gives the reason for each change.
 
 Clear a check box to turn a pass off and see what the others can no longer do. A good experiment: turn off *Constant propagation* or *Inlining* in the Optimizer tour.
 
@@ -46,7 +46,7 @@ Clear a check box to turn a pass off and see what the others can no longer do. A
 
 ![Interference graph with six registers and four spilled values](images/registers.png)
 
-Two values are joined when both are live at the same time, so they cannot share a register. Colours are registers. Dashed nodes found no free register and live on the stack.
+Two values are joined when both are live at the same time, so they cannot share a register. Colours are registers, and a blue ring marks the node of the current step. Dashed nodes found no free register and live on the stack.
 
 - Lower the **Registers** slider to force spills. *Register pressure* is made for this.
 - Use the second slider, or **Back** and **Next**, to replay the algorithm: nodes go onto a stack, then come off and take a colour.
@@ -61,6 +61,6 @@ The drawing is skipped for functions with more than 150 values.
 
 ![Mandelbrot output and the comparison of levels](images/run.png)
 
-The program runs as WebAssembly in the browser. A RISC-V simulator then measures it at each level. The cycle counts come from a simple cost model, so use them to compare levels, not to predict real hardware.
+The program runs as WebAssembly in the browser. A RISC-V simulator then measures it at each level; the level you chose is blue. The cycle counts come from a simple cost model, so use them to compare levels, not to predict real hardware.
 
 A program that never ends is stopped after a few seconds.

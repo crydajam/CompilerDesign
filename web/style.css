@@ -1,8 +1,11 @@
+/* Color has fixed meanings: blue is the current step or level, red is an error, a
+   removal or the false branch, green is an addition or the true branch. The four
+   line colors (--l-*) belong to the map and the drawings. Spacing is on a 4px grid. */
 :root {
   color-scheme: light dark;
   --bg: light-dark(#ffffff, #0e1116); --ink: light-dark(#111318, #eef0f4); --soft: light-dark(#5a6070, #a3abba);
-  --line: light-dark(#d9dce3, #2b313c); --panel: light-dark(#f3f4f6, #171b22); --mark: light-dark(#fff0bf, #4a3b08);
-  --red: light-dark(#d81e18, #ff6b63); --blue: light-dark(#0a5cff, #6ea0ff); --amber: light-dark(#a86400, #ffc13d); --green: light-dark(#00804a, #3ccf8e);
+  --line: light-dark(#d9dce3, #2b313c); --step: light-dark(#a4abb9, #5d6677); --panel: light-dark(#f3f4f6, #171b22); --mark: light-dark(#fff0bf, #3d3006);
+  --red: light-dark(#bd1a15, #ff7d76); --blue: light-dark(#0a50dc, #7aa8ff); --amber: light-dark(#8a5200, #ffc13d); --green: light-dark(#006e40, #3ccf8e);
   --l-red: #e6261f; --l-blue: #0a5cff; --l-amber: #ffb400; --l-green: #00a05a;
   --add: light-dark(#dcf5e6, #0f3524); --del: light-dark(#fde3e1, #45191a);
   --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
@@ -12,91 +15,118 @@
 pre, code, textarea, td, svg { font-feature-settings: "calt" 0, "liga" 0 !important } /* show <= as typed */
 * { box-sizing: border-box; min-width: 0 }
 html, body { height: 100% }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 Figtree, system-ui, sans-serif; display: flex; flex-direction: column; overflow-x: clip }
-h1 { font-size: 32px; font-weight: 800; line-height: 1.05; margin: 0 auto 0 0; letter-spacing: -.02em }
-h2 { font-size: 24px; font-weight: 800; line-height: 1.1; margin: 0; letter-spacing: -.01em }
-h3 { font-size: 16px; font-weight: 600; margin: 24px 0 8px }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/20px Figtree, system-ui, sans-serif; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; overflow-x: clip }
+h1 { font-size: 24px; font-weight: 600; line-height: 1; margin: 0 auto 0 0 }
+h2 { font-size: 24px; font-weight: 500; line-height: 28px; margin: 0 }
+h3 { font-size: 16px; font-weight: 500; margin: 24px 0 8px }
+h3.pass { font-size: 20px; line-height: 24px; margin: 24px 0 0 }
 p { margin: 4px 0 0; max-width: 70ch }
-header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 12px 20px 4px }
-header label { color: var(--soft); font-size: 14px }
+b { font-weight: 600 }
+
+/* Controls */
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 20px }
+header label { color: var(--soft) }
 button, select, input { font: inherit; color: inherit }
-button, select { min-height: 40px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--bg); cursor: pointer }
+button, select { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); cursor: pointer }
 button:hover, select:hover { border-color: var(--soft) }
-button:disabled { opacity: .4; cursor: default }
-:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px }
-button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; padding: 0 22px }
-button[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink) }
+button:disabled { opacity: .4; cursor: default; border-color: var(--line) }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
+:is(.seg, .tabs) button[aria-pressed=false]:not(:hover) { color: var(--soft) }
+button[aria-pressed=true] { background: var(--panel); border-color: var(--ink) }
+button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 500; padding: 0 20px }
 .seg, .tabs { display: flex; flex-wrap: wrap; gap: 4px }
-.seg button, .tabs button { font: 14px var(--mono); padding: 0 11px }
-nav { overflow-x: auto; padding: 0 20px; border-bottom: 1.5px solid var(--line) }
+#level button, .tabs button { font: 13px var(--mono) }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 }
+.bar output { color: var(--soft) }
+.bar input[type=range] { accent-color: var(--blue); width: min(260px, 100%); height: 36px }
+
+/* Pipeline map */
+nav { overflow-x: auto; padding: 0 20px; border-bottom: 1px solid var(--line) }
 nav svg { display: block; width: 1080px; height: 104px; margin: 0 auto }
 nav a { text-decoration: none; outline-offset: -2px }
-nav text { font: 500 15px Figtree, sans-serif; fill: var(--ink); text-anchor: middle }
+nav text { font: 400 14px Figtree, sans-serif; fill: var(--ink); text-anchor: middle }
 nav circle { fill: var(--bg); stroke: var(--ink); stroke-width: 4 }
 nav a:hover text { text-decoration: underline }
-nav a[aria-current] text { font-weight: 800 }
+nav a[aria-current] text { font-weight: 600 }
 nav a[aria-current] circle { fill: var(--ink) }
 nav path { fill: none; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round }
+
+/* Editor. app.js repeats the 22px rows, 16px padding and 56px gutter. */
 main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr) }
-#source { display: flex; flex-direction: column; min-height: 0; border-right: 1.5px solid var(--line); background: var(--panel) }
+#source { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--panel) }
 #editor { flex: 1; min-height: 0; overflow: auto }
 #scroller { position: relative; min-width: 100%; width: max-content; min-height: 100% }
-#paint, #code { margin: 0; padding: 14px 16px 14px 56px; font: 14px/22px var(--mono); tab-size: 2; white-space: pre; border: 0 }
+#paint, #code { margin: 0; padding: 16px 16px 16px 56px; font: 14px/22px var(--mono); tab-size: 2; white-space: pre; border: 0 }
 #paint { pointer-events: none; min-height: 100% }
 #paint .ln { display: block; position: relative; min-height: 22px; margin: 0 -16px 0 -56px; padding: 0 16px 0 56px }
-#paint .ln::before { content: attr(data-n); position: absolute; left: 0; width: 42px; text-align: right; color: var(--soft); font-size: 13px }
+#paint .ln::before { content: attr(data-n); position: absolute; left: 0; width: 40px; text-align: right; color: var(--soft); font-size: 13px }
 #paint .ln.bad::before { color: var(--red); font-weight: 600 }
 #paint .ln.bad { background: var(--del) }
-#code { position: absolute; inset: 0; width: 100%; height: 100%; background: none; color: transparent; caret-color: var(--ink); resize: none; overflow: hidden; outline-offset: -3px }
+#code { position: absolute; inset: 0; width: 100%; height: 100%; background: none; color: transparent; caret-color: var(--ink); resize: none; overflow: hidden; outline-offset: -2px }
 .on { background: var(--mark) !important }
-.kw { color: var(--blue); font-weight: 600 } .num { color: var(--amber) } .str { color: var(--green) } .com { color: var(--soft); font-style: italic } .reg { color: var(--blue) } .lab { color: var(--red); font-weight: 600 }
-#problems { max-height: 38%; overflow: auto; border-top: 1.5px solid var(--line); font-size: 14px }
+.kw { color: var(--blue); font-weight: 600 } .num { color: var(--amber) } .str { color: var(--green) } .com { color: var(--soft) } .reg { color: var(--blue) } .lab { font-weight: 600 }
+#problems { max-height: 38%; overflow: auto; border-top: 1px solid var(--line) }
 #problems:empty { display: none }
-#problems button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: none; padding: 8px 16px; min-height: 0; line-height: 1.4 }
+#problems button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: none; padding: 8px 16px; min-height: 0; outline-offset: -2px }
 #problems button:hover { background: var(--bg) }
 #problems b { color: var(--red) } #problems .warning b { color: var(--amber) } #problems small { display: block; color: var(--soft); font-size: 13px }
+
+/* Stage */
 #stage { display: flex; flex-direction: column; min-height: 0 }
 #stagehead { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; align-items: end; padding: 16px 20px 12px }
-#about { color: var(--soft); font-size: 15px }
-#view { flex: 1; min-height: 0; overflow: auto; padding: 4px 20px 28px }
-.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 15px }
-.bar output { color: var(--soft) }
-.bar input[type=range] { accent-color: var(--ink); width: min(260px, 100%); height: 40px }
-.scroll { overflow-x: auto }
-.code { font: 13px/20px var(--mono); margin: 0; white-space: pre; overflow-x: auto; background: var(--panel); border-radius: 8px; padding: 10px 0 }
-.code span.row { display: block; padding: 0 14px; width: max-content; min-width: 100% }
+#about, .note { color: var(--soft) }
+#view { flex: 1; min-height: 0; overflow: auto; padding: 4px 20px 32px }
+#view > .bar:first-child { margin-top: 0 }
+.note { margin-top: 8px }
+.empty { padding: 32px 0; color: var(--soft) }
+.scroll { overflow-x: auto } .scroll table { min-width: 640px }
+.code { font: 13px/20px var(--mono); margin: 0; white-space: pre; overflow-x: auto; background: var(--panel); border-radius: 8px; padding: 12px 0 }
+.code span.row { display: block; padding: 0 16px; width: max-content; min-width: 100% }
 .code .add { background: var(--add) } .code .del { background: var(--del) }
 .code .add::before { content: "+ "; color: var(--green) } .code .del::before { content: "- "; color: var(--red) } .diff .same::before { content: "  " }
-table { border-collapse: collapse; width: 100%; font-size: 14px }
-th { text-align: left; font-weight: 600; color: var(--soft); padding: 6px 14px 6px 0; border-bottom: 1.5px solid var(--line) }
-td { padding: 6px 14px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top }
+table { border-collapse: collapse; width: 100% }
+th { text-align: left; vertical-align: bottom; font-weight: 500; color: var(--soft); padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line) }
+td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top }
 td.m { font: 13px/20px var(--mono); overflow-wrap: anywhere }
 td.m:first-child { white-space: nowrap }
-.fresh { font-weight: 600; color: var(--red) }
-.toks { font: 13px/20px var(--mono); display: grid; gap: 4px }
-.toks div { display: flex; flex-wrap: wrap; gap: 4px; align-items: center } .toks i { font-style: normal; width: 26px; color: var(--soft); text-align: right; margin-right: 6px }
-.toks span { padding: 2px 7px; border-radius: 5px; background: var(--panel) }
-.toks .k { background: var(--l-blue); color: #fff } .toks .n { background: var(--l-amber); color: #111 } .toks .s { background: var(--l-green); color: #fff } .toks .d { outline: 1.5px solid var(--line); background: none }
-.tree { font: 13px/22px var(--mono) } .tree details, .tree .leaf { margin-left: 18px; border-left: 1.5px solid var(--line); padding-left: 10px } .tree .leaf { padding-left: 24px }
-.tree summary { cursor: pointer } .tree b { font-weight: 600 } .tree em { font-style: normal; color: var(--green) } .tree u { text-decoration: none; color: var(--soft) }
-.graph { overflow: auto; border-radius: 8px; background: var(--panel) } .graph svg { display: block; margin: 0 auto }
-.graph svg.fit { max-width: 100%; height: auto }
-.graph text { font: 13px var(--mono); fill: var(--ink) } .graph .box { fill: var(--bg); stroke: var(--ink); stroke-width: 1.5 } .graph .now .box { stroke: var(--l-red); stroke-width: 4 }
-.graph .hd { font-weight: 600 } .graph .edge { fill: none; stroke: var(--soft); stroke-width: 2 } .graph .yes { stroke: var(--l-green) } .graph .no { stroke: var(--l-red) } .graph .back { stroke: var(--l-blue); stroke-dasharray: 6 4 }
-.graph rect.rowbg { fill: transparent } .graph rect.on { fill: var(--mark) } .graph rect.pc { fill: var(--l-red); opacity: .25 }
-.hist { display: flex; align-items: flex-end; gap: 3px; height: 96px; margin-bottom: 8px } .hist button { flex: 1; min-height: 0; min-width: 6px; padding: 0; border: 0; border-radius: 3px 3px 0 0; background: var(--line) }
-.hist button.did { background: var(--l-blue) } .hist button[aria-pressed=true] { background: var(--l-red) }
+.fresh { font-weight: 600; color: var(--blue) }
+.values, .equations { font: 13px/20px var(--mono); max-width: none } .equations { margin-top: 8px }
 .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px } .two.wide { grid-template-columns: minmax(0, 8fr) minmax(0, 5fr) }
-.notes { margin: 0; padding: 0; list-style: none; font-size: 14px } .notes li { padding: 7px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere } .notes small { color: var(--soft); font-size: 13px }
-.checks { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px } .checks label { display: flex; gap: 6px; align-items: center; min-height: 32px; cursor: pointer } .checks input { width: 18px; height: 18px; accent-color: var(--ink) }
-.console { font: 14px/20px var(--mono); background: #111318; color: #eef0f4; border-radius: 8px; padding: 14px; margin: 0; overflow: auto; max-height: 460px; min-height: 80px; white-space: pre } .console .trap { color: #ff8a83 }
-.bars { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 6px 10px; align-items: center; font-size: 14px } .bars div { display: flex; align-items: center; gap: 8px } .bars i { display: block; height: 22px; border-radius: 0 4px 4px 0; background: var(--l-blue); min-width: 2px } .bars .cur i { background: var(--l-red) }
-.bars span { font-family: var(--mono) } .note { color: var(--soft); font-size: 14px }
-.empty { padding: 32px 0; color: var(--soft) }
+.notes { margin: 0; padding: 0; list-style: none } .notes li { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere } .notes small { color: var(--soft); font-size: 13px; white-space: nowrap }
+
+/* Tokens and tree */
+.key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 16px }
+.toks { font: 13px/20px var(--mono); display: grid; gap: 4px }
+.key .toks, .toks div { display: flex; flex-wrap: wrap; gap: 4px; align-items: center } .toks i { font-style: normal; width: 24px; color: var(--soft); text-align: right; margin-right: 8px }
+.toks span { padding: 0 8px; line-height: 24px; border-radius: 4px; background: var(--panel); color: var(--ink) }
+.toks .k { color: var(--blue); font-weight: 600 } .toks .n { color: var(--amber) } .toks .s { color: var(--green) } .toks .d { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--soft) }
+.tree { font: 13px/20px var(--mono) }
+.tree details, .tree .leaf { margin-left: 16px; border-left: 1px solid var(--line); padding-left: 12px } .tree .leaf { padding-left: 24px } .tree > details { margin-left: 0; border-left: 0; padding-left: 0 }
+.tree summary { cursor: pointer } .tree em { font-style: normal; color: var(--green) } .tree u { text-decoration: none; color: var(--soft) }
+
+/* Graphs */
+.graph { overflow: auto; border-radius: 8px; background: var(--panel); margin-top: 12px } .graph svg { display: block; margin: 0 auto }
+.graph svg.fit { max-width: 100%; height: auto }
+.graph text { font: 13px var(--mono); fill: var(--ink) } .graph .box { fill: var(--bg); stroke: var(--ink); stroke-width: 1.5 } .graph .now .box { stroke: var(--l-blue); stroke-width: 4 }
+.graph .hd { font-weight: 600 } .graph .edge { fill: none; stroke: var(--soft); stroke-width: 2 } .graph .yes { stroke: var(--l-green) } .graph .no { stroke: var(--l-red) } .graph .back { stroke: var(--l-blue); stroke-dasharray: 6 4 }
+.graph rect.rowbg { fill: transparent } .graph rect.on { fill: var(--mark) } .graph rect.pc { fill: var(--l-blue); opacity: .25 }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 4px }
+
+/* Optimizer and run */
+.checks { display: flex; flex-wrap: wrap; gap: 0 16px } .checks label { display: flex; gap: 8px; align-items: center; min-height: 32px; cursor: pointer } .checks input { width: 16px; height: 16px; margin: 0; accent-color: var(--ink) }
+.hist { display: flex; align-items: flex-end; gap: 4px; height: 96px; margin-top: 16px } .hist button { flex: 1; min-height: 0; min-width: 4px; padding: 0; border: 0; border-radius: 4px 4px 0 0; background: var(--line) }
+.hist button.did { background: var(--step) } .hist button:hover { background: var(--soft) } .hist button[aria-pressed=true] { background: var(--l-blue) }
+.pass ~ .tabs, .pass ~ .two { margin-top: 12px } .pass ~ .two h3 { margin-top: 0 }
+.console { font: 14px/20px var(--mono); background: var(--panel); border-radius: 8px; padding: 16px; margin: 0; overflow: auto; max-height: 460px; min-height: 80px; white-space: pre } .console.short { min-height: 0; margin-top: 8px } .console .trap { color: var(--red) }
+.bars { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px; align-items: center } .bars div { display: flex; align-items: center; gap: 8px } .bars i { display: block; height: 32px; border-radius: 0 4px 4px 0; background: var(--step); min-width: 2px } .bars .cur i { background: var(--l-blue) }
+.bars span { font: 13px var(--mono) } .bars .cur, .figures .cur { font-weight: 600 }
+.figures th:not(:first-child), .figures td:not(:first-child) { text-align: right; padding-right: 0; padding-left: 16px }
+
 @media (max-width: 860px) {
   html, body { height: auto }
-  main { grid-template-columns: minmax(0, 1fr) } #source { border-right: 0; border-bottom: 1.5px solid var(--line) } #editor { height: 320px; flex: none } #code { font-size: 16px } #paint { font-size: 16px }
+  button, select { min-height: 40px } header select, #code, #paint { font-size: 16px }
+  main { grid-template-columns: minmax(0, 1fr) } #source { border-right: 0; border-bottom: 1px solid var(--line) } #editor { height: 320px; flex: none }
   .two.wide > div { order: -1 } .graph svg.fit { max-width: none }
   .two, .two.wide { grid-template-columns: minmax(0, 1fr) } #view { overflow: visible } header, nav, #stagehead, #view { padding-left: 16px; padding-right: 16px }
 }
-@media (prefers-reduced-motion: no-preference) { .bars i { transition: width .3s } }
+@media (prefers-reduced-motion: no-preference) { button, select { transition: background-color .14s cubic-bezier(.22, 1, .36, 1), border-color .14s cubic-bezier(.22, 1, .36, 1), color .14s cubic-bezier(.22, 1, .36, 1) } }

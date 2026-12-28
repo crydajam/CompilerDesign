@@ -10,16 +10,16 @@ import { gvn, loadElimination, boundsChecks, licm } from './passes/redundancy.js
 import { tailRecursion, inlineCalls } from './passes/calls.js';
 
 export const PASSES = [
-  { id: 'tail', name: 'Tail recursion', about: 'Turns a call in tail position into a jump.', run: tailRecursion, once: true },
-  { id: 'inline', name: 'Inlining', about: 'Copies small functions into their callers.', module: inlineCalls, once: true },
-  { id: 'cfg', name: 'CFG cleanup', about: 'Removes unreachable blocks and merges straight lines.', run: (f, n) => { simplifyCfg(f, n); trivialPhis(f, n); } },
-  { id: 'sccp', name: 'Constant propagation', about: 'Proves values constant and branches one-sided, together (SCCP).', run: sccp },
-  { id: 'combine', name: 'Algebra and strength', about: 'Applies identities and swaps costly operations for cheap ones.', run: instCombine },
-  { id: 'gvn', name: 'Value numbering', about: 'Reuses results that were already computed (GVN).', run: gvn },
-  { id: 'load', name: 'Load elimination', about: 'Reuses values already read from or written to an array.', run: loadElimination },
-  { id: 'bounds', name: 'Bounds checks', about: 'Deletes array checks that can never fail.', run: boundsChecks },
-  { id: 'licm', name: 'Loop-invariant motion', about: 'Moves unchanging work out of loops (LICM).', run: licm },
-  { id: 'dce', name: 'Dead code', about: 'Deletes results that nothing uses (DCE).', run: deadCode },
+  { id: 'tail', name: 'Tail recursion', about: 'Turns a call in tail position into a jump', run: tailRecursion, once: true },
+  { id: 'inline', name: 'Inlining', about: 'Copies small functions into their callers', module: inlineCalls, once: true },
+  { id: 'cfg', name: 'CFG cleanup', about: 'Removes unreachable blocks and merges straight lines', run: (f, n) => { simplifyCfg(f, n); trivialPhis(f, n); } },
+  { id: 'sccp', name: 'Constant propagation', about: 'Proves values constant and branches one-sided, together (SCCP)', run: sccp },
+  { id: 'combine', name: 'Algebra and strength', about: 'Applies identities and swaps costly operations for cheap ones', run: instCombine },
+  { id: 'gvn', name: 'Value numbering', about: 'Reuses results that were already computed (GVN)', run: gvn },
+  { id: 'load', name: 'Load elimination', about: 'Reuses values already read from or written to an array', run: loadElimination },
+  { id: 'bounds', name: 'Bounds checks', about: 'Deletes array checks that can never fail', run: boundsChecks },
+  { id: 'licm', name: 'Loop-invariant motion', about: 'Moves unchanging work out of loops (LICM)', run: licm },
+  { id: 'dce', name: 'Dead code', about: 'Deletes results that nothing uses (DCE)', run: deadCode },
 ];
 export const LEVELS = {
   0: [],
@@ -55,7 +55,7 @@ export function optimize(module, enabled = LEVELS[2], { check = false } = {}) {
     return step.changed;
   };
 
-  record({ id: 'ssa', name: 'Build SSA', about: 'Gives every assignment its own name and joins them with phis.' }, 0, noteFor => {
+  record({ id: 'ssa', name: 'Build SSA', about: 'Gives every assignment its own name and joins them with phis' }, 0, noteFor => {
     for (const f of module.values()) {
       const notes = [];
       buildSSA(f, notes);

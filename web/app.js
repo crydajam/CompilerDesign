@@ -32,13 +32,13 @@ const STATIONS = [
 ];
 const INFO = {
   tokens: ['Tokens', 'The lexer cuts the text into words. Names are then resolved to symbols with types.'],
-  tree: ['Syntax tree', 'The parser recovers the structure; the checker adds a type to every expression.'],
-  graph: ['Flow graph', 'Statements become simple instructions in basic blocks, joined by jumps.'],
+  tree: ['Syntax tree', 'The parser recovers the structure; the checker adds a type to every expression'],
+  graph: ['Flow graph', 'Statements become simple instructions in basic blocks, joined by jumps'],
   dataflow: ['Data flow', 'Facts travel along the graph until nothing changes. Move through the sweeps to watch.'],
   optimizer: ['Optimizer', 'Each pass rewrites the SSA form and says why. Step through them.'],
-  registers: ['Registers', 'Values that are live together need different registers: a graph-colouring problem.'],
-  riscv: ['RISC-V', 'Assembly for RV32IMD, using the registers chosen by the colouring.'],
-  wasm: ['WebAssembly', 'The graph is turned back into nested blocks and loops, then encoded to bytes.'],
+  registers: ['Registers', 'Values that are live together need different registers: a graph-colouring problem'],
+  riscv: ['RISC-V', 'Assembly for RV32IMD, using the registers chosen by the colouring'],
+  wasm: ['WebAssembly', 'The graph is turned back into nested blocks and loops, then encoded to bytes'],
   output: ['Run and compare', 'The program runs as WebAssembly. A RISC-V simulator measures each optimization level.'],
 };
 $('map').innerHTML = `<svg viewBox="0 0 1080 104">
@@ -49,6 +49,7 @@ $('map').innerHTML = `<svg viewBox="0 0 1080 104">
 // ---- Editor ------------------------------------------------------------------------
 
 const code = $('code');
+const ROW = 22, PAD = 16, GUTTER = 56; // same values as #paint and #code in style.css
 function paint() {
   const bad = new Set(R.diagnostics.items.filter(d => d.severity === 'error').map(d => d.span.line));
   const token = /(\/\/.*|\/\*.*?\*\/)|("(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?)|\b(0x[\da-fA-F]+|\d[\w.]*)\b|\b([A-Za-z_]\w*)\b/g;
@@ -67,7 +68,7 @@ function paint() {
 function select(span) {
   code.focus({ preventScroll: true });
   code.setSelectionRange(span.start, span.end);
-  $('editor').scrollTo({ top: (span.line - 6) * 22, left: 0 });
+  $('editor').scrollTo({ top: (span.line - 6) * ROW, left: 0 });
   reveal();
 }
 // The textarea is as large as its text and never scrolls itself, so follow the caret here.
@@ -75,9 +76,9 @@ const pen = document.createElement('canvas').getContext('2d');
 function reveal() {
   const box = $('editor'), before = code.value.slice(0, code.selectionEnd).split('\n');
   pen.font = getComputedStyle(code).font;
-  const y = 14 + (before.length - 1) * 22, x = 56 + pen.measureText(before.at(-1)).width;
-  box.scrollTop = Math.min(y - 14, Math.max(box.scrollTop, y + 36 - box.clientHeight));
-  box.scrollLeft = Math.min(x - 56, Math.max(box.scrollLeft, x + 24 - box.clientWidth));
+  const y = PAD + (before.length - 1) * ROW, x = GUTTER + pen.measureText(before.at(-1)).width;
+  box.scrollTop = Math.min(y - PAD, Math.max(box.scrollTop, y + ROW + PAD - box.clientHeight));
+  box.scrollLeft = Math.min(x - GUTTER, Math.max(box.scrollLeft, x + 24 - box.clientWidth));
 }
 
 let pending = null;  // the compilation due once typing pauses; until then R holds only the front end
@@ -140,7 +141,7 @@ const VIEWS = {
     const cls = t => (KEYWORDS.has(t.type) ? 'k' : t.type.endsWith('literal') ? 'n' : t.type === 'string' ? 's' : t.type === 'ident' ? '' : 'd');
     const symbols = R.symbols.length ? `<h3>Symbol table</h3><div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Kind</th><th>Function</th><th>Depth</th><th>Reads</th></tr></thead><tbody>${
       R.symbols.map(s => `<tr data-line="${s.span.line}"><td class="m">${esc(s.name)}</td><td class="m">${esc(s.type)}</td><td>${s.kind}</td><td class="m">${esc(s.fn)}</td><td>${s.depth}</td><td>${s.reads}</td></tr>`).join('')}</tbody></table></div>` : '';
-    return `<p class="note">${num(R.tokens.length - 1)} tokens: <span class="toks" style="display:inline"><span class="k">keyword</span> <span>name</span> <span class="n">number</span> <span class="s">string</span> <span class="d">punctuation</span></span></p><br>
+    return `<p class="note key">${num(R.tokens.length - 1)} tokens <span class="toks"><span class="k">keyword</span> <span>name</span> <span class="n">number</span> <span class="s">string</span> <span class="d">punctuation</span></span></p>
       <div class="toks">${[...byLine].map(([n, ts]) => `<div data-line="${n}"><i>${n}</i>${ts.map(t => `<span class="${cls(t)}">${esc(t.text)}</span>`).join('')}</div>`).join('')}</div>${symbols}`;
   },
 
@@ -175,9 +176,9 @@ const VIEWS = {
     if (S.heat) heat = interpret(at, { maxSteps: 3e6, maxDepth: 2000 }).counts.get(fn.name) ?? new Map();
     const dom = dominators(fn), df = dominanceFrontiers(dom), loops = findLoops(fn, dom);
     const stepper = `<button data-act="step">${S.machine ? 'Step' : 'Step through'}</button><button data-act="block">Next block</button>${S.machine ? '<button data-act="unstep">Stop</button>' : ''}`;
-    const registers = frame ? `<h3>Registers in ${esc(fn.name)}${S.machine.frames.length > 1 ? `, call depth ${S.machine.frames.length}` : ''}</h3><p class="m" style="font:13px/22px var(--mono);max-width:none">${
+    const registers = frame ? `<h3>Registers in ${esc(fn.name)}${S.machine.frames.length > 1 ? `, call depth ${S.machine.frames.length}` : ''}</h3><p class="values">${
       [...frame.regs].slice(-40).map(([r, v]) => `<span class="reg">%${esc(r)}</span> = ${esc(typeof v === 'object' ? `${fn.types.get(r)} (${v.length})` : format(fn.types.get(r), v))}`).join(' &nbsp; ') || 'none yet'}</p>` : '';
-    const machineState = S.machine ? `<p class="note">${S.machine.trap ? `Stopped: ${esc(S.machine.trap.message)}` : S.machine.done ? 'The program has finished.' : `${num(S.machine.steps)} instructions executed.`}</p>${S.machine.output ? `<pre class="console" style="min-height:0;margin-top:8px">${esc(S.machine.output)}</pre>` : ''}` : '';
+    const machineState = S.machine ? `<p class="note">${S.machine.trap ? `Stopped: ${esc(S.machine.trap.message)}` : S.machine.done ? 'The program has finished' : `${num(S.machine.steps)} instructions executed`}</p>${S.machine.output ? `<pre class="console short">${esc(S.machine.output)}</pre>` : ''}` : '';
     return `<div class="bar">${seg('irForm', [['lowered', 'Lowered'], ['ssa', 'SSA'], ['opt', 'Optimized']], S.irForm)}
       <button data-toggle="heat" aria-pressed="${S.heat}">Execution counts</button>${stepper}</div>${machineState}
       ${drawCfg(fn, { heat, now: frame?.block.id, pc: frame ? frame.block.phis.length + frame.ip + 1 : undefined })}
@@ -196,13 +197,13 @@ const VIEWS = {
     const compact = s => (s.size > 14 ? `${set([...s].slice(0, 14))}, and ${s.size - 14} more` : set(s));
     return `<div class="bar">${seg('problem', Object.entries(DATAFLOW).map(([k, d]) => [k, d.title]), S.problem)}</div>
       <p><b>${r.spec.question}</b> Facts flow ${r.spec.direction}; ${r.spec.meet} where paths meet.</p>
-      <p style="font:14px/24px var(--mono)">${r.spec.equations.map(esc).join('<br>')}</p>
-      <div class="bar" style="margin-top:12px"><button data-act="sweep-">Back</button><button data-act="sweep+" ${done ? 'disabled' : ''}>Next sweep</button>
+      <p class="equations">${r.spec.equations.map(esc).join('<br>')}</p>
+      <div class="bar"><button data-act="sweep-">Back</button><button data-act="sweep+" ${done ? 'disabled' : ''}>Next sweep</button>
         <input type="range" id="sweep" min="0" max="${r.sweeps.length - 1}" value="${S.sweep}" aria-label="Sweep"><output>${S.sweep === 0 ? 'Starting values' : done ? `Sweep ${S.sweep}: nothing changed, so this is the answer` : `Sweep ${S.sweep}: ${now.changed.length} block${now.changed.length === 1 ? '' : 's'} changed`}</output></div>
-      <div class="scroll"><table style="min-width:640px"><thead><tr><th>Block</th><th>gen: ${r.spec.gen}</th><th>kill: ${r.spec.kill}</th><th>in</th><th>out</th></tr></thead><tbody>${r.order.map(id => {
+      <div class="scroll"><table><thead><tr><th>Block</th><th>gen: ${r.spec.gen}</th><th>kill: ${r.spec.kill}</th><th>in</th><th>out</th></tr></thead><tbody>${r.order.map(id => {
         const s = now.state.get(id), p = prev?.state.get(id);
         return `<tr><td class="m">${esc(id)}</td><td class="m">${set(r.gen.get(id))}</td><td class="m">${compact(r.kill.get(id))}</td><td class="m">${set(s.in, p?.in)}</td><td class="m">${set(s.out, p?.out)}</td></tr>`;
-      }).join('')}</tbody></table></div><p class="note">Blocks are listed in the order they are visited. Facts new in this sweep are red.</p>
+      }).join('')}</tbody></table></div><p class="note">Blocks are listed in the order they are visited. Facts new in this sweep are blue.</p>
       ${r.labels.size ? `<h3>Definitions</h3><pre class="code">${rows([...r.labels].map(([k, t]) => ({ html: `${k.padEnd(4)} ${tint(t)}` })))}</pre>` : ''}
       <h3>The code</h3>${drawCfg(fn)}`;
   },
@@ -220,11 +221,11 @@ const VIEWS = {
       <div class="hist" role="group" aria-label="Passes by program size">${R.steps.map((x, i) => `<button data-step="${i}" class="${x.changed ? 'did' : ''}" aria-pressed="${i === S.step}" style="height:${(100 * x.size) / most}%" title="${esc(x.name)}: ${x.size} instructions" aria-label="Step ${i + 1}, ${esc(x.name)}"></button>`).join('')}</div>
       <div class="bar"><button data-act="pass-" ${S.step ? '' : 'disabled'}>Back</button><button data-act="pass+" ${S.step < R.steps.length - 1 ? '' : 'disabled'}>Next pass</button><button data-act="play" aria-pressed="${!!timer}">${timer ? 'Pause' : 'Play'}</button>
         <output>Program size: ${start} instructions lowered, ${s.size} after this pass, ${last} at the end</output></div>
-      <h2 style="font-size:20px">${s.name}${s.round ? `, round ${s.round}` : ''}</h2><p class="note">${s.about}</p>
-      ${names.length > 1 ? `<div class="tabs" style="margin-top:8px">${names.map(n => `<button data-fn="${esc(n)}" aria-pressed="${n === shown}">${esc(n)}</button>`).join('')}</div>` : ''}
-      ${f ? `<div class="two wide" style="margin-top:12px"><pre class="code diff">${rows(lines.map(l => ({ ...l, html: tint(l.text) })))}</pre>
-        <div><h3 style="margin-top:0">${f.notes.length ? `${f.notes.length} change${f.notes.length === 1 ? '' : 's'} in ${esc(shown)}` : 'No notes'}</h3><ul class="notes">${f.notes.map(n => `<li${n.line ? ` data-line="${n.line}"` : ''}>${tint(n.text)}${n.line ? ` <small>line ${n.line}</small>` : ''}</li>`).join('')}</ul></div></div>`
-        : '<p class="empty">This pass found nothing to change here.</p>'}`;
+      <h3 class="pass">${s.name}${s.round ? `, round ${s.round}` : ''}</h3><p class="note">${s.about}</p>
+      ${names.length > 1 ? `<div class="tabs">${names.map(n => `<button data-fn="${esc(n)}" aria-pressed="${n === shown}">${esc(n)}</button>`).join('')}</div>` : ''}
+      ${f ? `<div class="two wide"><pre class="code diff">${rows(lines.map(l => ({ ...l, html: tint(l.text) })))}</pre>
+        <div><h3>${f.notes.length ? `${f.notes.length} change${f.notes.length === 1 ? '' : 's'} in ${esc(shown)}` : 'No notes'}</h3><ul class="notes">${f.notes.map(n => `<li${n.line ? ` data-line="${n.line}"` : ''}>${tint(n.text)}${n.line ? ` <small>line ${n.line}</small>` : ''}</li>`).join('')}</ul></div></div>`
+        : '<p class="empty">This pass found nothing to change here</p>'}`;
   },
 
   registers() {
@@ -240,7 +241,7 @@ const VIEWS = {
     });
     const s = steps[S.regStep - 1];
     const name = c => g.registers[c].name;
-    const say = !s ? 'Nothing removed yet.' : {
+    const say = !s ? 'Nothing removed yet' : {
       simplify: `%${s.node} has ${s.degree} neighbour${s.degree === 1 ? '' : 's'}, fewer than ${g.registers.length}, so it can always be coloured later. It goes on the stack.`,
       'maybe-spill': `Every node has ${g.registers.length} or more neighbours. %${s.node} is the cheapest to lose, so it goes on the stack and we hope.`,
       color: `%${s.node} comes off the stack and takes ${s.color !== undefined && name(s.color)}.${g.crossesCall.has(s.node) ? ' It is live across a call, so it needs a register the callee preserves.' : ''}`,
@@ -252,10 +253,10 @@ const VIEWS = {
     for (const v of g.graph.keys()) { const c = g.colorOf(v), k = c === undefined ? 'spilled' : c; (by.get(k) ?? by.set(k, []).get(k)).push(v); }
     return `<div class="bar">${seg('bank', [['ints', 'Integer'], ['floats', 'Float']], S.bank)}<label for="regs">Registers</label><input type="range" id="regs" min="2" max="${INT_POOL.length}" value="${S.regs}"><output>${S.regs}, ${g.spilled.length ? `${g.spilled.length} spilled` : 'none spilled'}</output></div>
       ${adj.size ? `<div class="bar"><button data-act="reg-" ${S.regStep ? '' : 'disabled'}>Back</button><button data-act="reg+" ${S.regStep < steps.length ? '' : 'disabled'}>Next</button><input type="range" id="regstep" min="0" max="${steps.length}" value="${S.regStep}" aria-label="Colouring step"><output>Step ${S.regStep} of ${steps.length}</output></div>
-      <p>${S.regStep === steps.length ? `<b>Finished.</b> ` : ''}${esc(say)}</p><br>${picture}
+      <p>${S.regStep === steps.length ? `<b>Finished.</b> ` : ''}${esc(say)}</p>${picture}
       <p class="note">Joined values are live at the same time. ${stack.length ? `Stack, top first: ${esc(stack.toReversed().slice(0, 12).join(', '))}${stack.length > 12 ? ', …' : ''}` : ''}</p>
-      <div class="two"><div><h3>Assignment</h3><table><tbody>${[...by].sort((x, y) => (x[0] === 'spilled') - (y[0] === 'spilled') || x[0] - y[0]).map(([c, vs]) => `<tr><td class="m" style="width:90px">${c === 'spilled' ? 'stack' : `<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${PALETTE[c % PALETTE.length]}"></span> ${name(c)}`}</td><td class="m">${vs.map(v => '%' + esc(v)).join(', ')}</td></tr>`).join('')}</tbody></table></div>
-      <div><h3>Copies removed by coalescing</h3>${merged.length ? `<ul class="notes">${merged.map(m => `<li>%${esc(m.node)} shares a register with %${esc(m.into)}</li>`).join('')}</ul>` : '<p class="note">None in this function.</p>'}</div></div>` : `<p class="empty">This function has no ${S.bank === 'floats' ? 'float' : 'integer'} values to place.</p>`}`;
+      <div class="two"><div><h3>Assignment</h3><table><tbody>${[...by].sort((x, y) => (x[0] === 'spilled') - (y[0] === 'spilled') || x[0] - y[0]).map(([c, vs]) => `<tr><td class="m">${c === 'spilled' ? 'stack' : `<span class="swatch" style="background:${PALETTE[c % PALETTE.length]}"></span> ${name(c)}`}</td><td class="m">${vs.map(v => '%' + esc(v)).join(', ')}</td></tr>`).join('')}</tbody></table></div>
+      <div><h3>Copies removed by coalescing</h3>${merged.length ? `<ul class="notes">${merged.map(m => `<li>%${esc(m.node)} shares a register with %${esc(m.into)}</li>`).join('')}</ul>` : '<p class="note">None in this function</p>'}</div></div>` : `<p class="empty">This function has no ${S.bank === 'floats' ? 'float' : 'integer'} values to place</p>`}`;
   },
 
   riscv() {
@@ -287,15 +288,15 @@ const VIEWS = {
   output() {
     if (!ranOutput) ranOutput = execute();
     const { result, engine, levels, maxCycles } = ranOutput;
-    const chart = (title, key, note) => {
-      const max = Math.max(...levels.map(l => l[key]), 1);
-      return `<h3>${title}</h3><div class="bars">${levels.map(l => `<span>${l.name}</span><div class="${l.current ? 'cur' : ''}"><i style="width:${(70 * l[key]) / max}%"></i>${num(l[key])}</div>`).join('')}</div>${note ? `<p class="note">${note}</p>` : ''}`;
-    };
+    const max = Math.max(...levels.map(l => l.cycles), 1), cur = l => (l.current ? 'cur' : '');
     const stopped = levels.some(l => l.trap?.code === 5);
-    return `<pre class="console">${esc(result.output)}${result.trap ? `<span class="trap">${result.output && !result.output.endsWith('\n') ? '\n' : ''}Runtime error: ${esc(result.trap.message)}</span>` : ''}${!result.output && !result.trap ? 'The program printed nothing.' : ''}</pre>
-      <p class="note">${engine === 'wasm' ? `Ran as WebAssembly in ${result.time.toFixed(2)} ms.` : 'This browser blocks WebAssembly here, so the RISC-V simulator ran the program.'}</p>
+    return `<pre class="console">${esc(result.output)}${result.trap ? `<span class="trap">${result.output && !result.output.endsWith('\n') ? '\n' : ''}Runtime error: ${esc(result.trap.message)}</span>` : ''}${!result.output && !result.trap ? 'The program printed nothing' : ''}</pre>
+      <p class="note">${engine === 'wasm' ? `Ran as WebAssembly in ${result.time < 0.1 ? 'under 0.1' : result.time.toFixed(1)} ms` : 'This browser blocks WebAssembly here, so the RISC-V simulator ran the program'}</p>
       ${stopped ? `<p class="note">The simulator stopped at its ${maxCycles / 1e6} million cycle limit, so these figures are partial and cannot be compared.</p>` : ''}
-      <div class="two"><div>${chart('Estimated cycles', 'cycles', 'A simple cost model: most instructions 1, memory 2, multiply 3, divide 20, plus 1 for a taken branch.')}</div><div>${chart('Loads and stores', 'memory')}${chart('Instructions executed', 'instrs')}</div></div>`;
+      <div class="two wide"><div><h3>Estimated cycles</h3><div class="bars">${levels.map(l => `<span>${l.name}</span><div class="${cur(l)}"><i style="width:${(80 * l.cycles) / max}%"></i>${num(l.cycles)}</div>`).join('')}</div>
+        <p class="note">A simple cost model: most instructions 1, memory 2, multiply 3, divide 20, plus 1 for a taken branch</p></div>
+      <div><h3>Instructions executed</h3><table class="figures"><thead><tr><th>Level</th><th>All</th><th>Loads and stores</th></tr></thead><tbody>${
+        levels.map(l => `<tr class="${cur(l)}"><td class="m">${l.name}</td><td>${num(l.instrs)}</td><td>${num(l.memory)}</td></tr>`).join('')}</tbody></table></div></div>`;
   },
 };
 
@@ -332,7 +333,7 @@ function render() {
     : [...(S.stage === 'dataflow' || (S.stage === 'graph' && S.irForm !== 'opt') ? R.ir : R.optimized).keys()];
   if (names.length && !names.includes(S.fn)) S.fn = names.includes('main') ? 'main' : names[0];
   let html;
-  if (!R.ok && !early) html = `<p class="empty">Fix the errors listed under the program to see this stage.</p>`;
+  if (!R.ok && !early) html = `<p class="empty">Fix the errors listed under the program to see this stage</p>`;
   else try { html = VIEWS[S.stage](); } catch (e) { console.error(e); html = `<p class="empty">This view failed: ${esc(e.message)}</p>`; }
   $('fns').innerHTML = names.length > 1 ? names.map(n => `<button data-fn="${esc(n)}" aria-pressed="${n === S.fn}">${esc(n)}</button>`).join('') : '';
   const view = $('view'), top = view.scrollTop, used = document.activeElement;
@@ -456,7 +457,7 @@ document.addEventListener('pointerover', e => {
   light(e.target.closest?.('[data-line]')?.dataset.line ?? null);
 });
 code.addEventListener('pointermove', e => {
-  const line = Math.floor((e.clientY - code.getBoundingClientRect().top - 14) / 22) + 1;
+  const line = Math.floor((e.clientY - code.getBoundingClientRect().top - PAD) / ROW) + 1;
   light(line >= 1 && line <= S.source.split('\n').length ? String(line) : null);
 });
 window.addEventListener('hashchange', route);
