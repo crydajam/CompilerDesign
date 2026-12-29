@@ -12,12 +12,43 @@ fn main() {
 }
 ```
 
+## Run it without installing anything
+
+One command starts Strata as a terminal app. When you quit, everything it downloaded is deleted.
+
+Linux, macOS and WSL:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/crydajam/CompilerDesign/main/run.sh | sh
+```
+
+Windows PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/crydajam/CompilerDesign/main/run.ps1 | iex
+```
+
+**While this repository is private**, those addresses answer "not found". Use the [GitHub CLI](https://cli.github.com), signed in to an account with access:
+
+```bash
+gh api repos/crydajam/CompilerDesign/contents/run.sh -H "Accept: application/vnd.github.raw" | sh
+```
+
+```powershell
+(gh api repos/crydajam/CompilerDesign/contents/run.ps1 -H "Accept: application/vnd.github.raw") -join "`n" | iex
+```
+
+If you have the project already, `sh run.sh` or `.\run.ps1` does the same with your copy. The [terminal app guide](docs/TERMINAL.md) lists the keys and says exactly what is downloaded.
+
+![The terminal app: the program on the left, one optimizer pass on the right](docs/images/terminal.png)
+
 ## Quick start
 
-You need Node.js 22 or newer (the register allocator uses `Set.prototype.union`). There is nothing to install.
+With Node.js 22 or newer (the register allocator uses `Set.prototype.union`) there is nothing else to install.
 
 ```
 npm start          # visualizer on http://localhost:8080
+npm run tui        # the same stages in the terminal
 npm test           # test suite
 npm run fuzz       # random programs, every level and backend compared
 ```
@@ -94,6 +125,7 @@ The unoptimized program, run by the IR interpreter, is the reference. Every leve
 | Document | Contents |
 |---|---|
 | [Visualizer tour](docs/VISUALIZER.md) | what each view shows, with screenshots |
+| [Terminal app](docs/TERMINAL.md) | keys, and what the one-line launcher does to your computer |
 | [Language reference](docs/LANGUAGE.md) | grammar, types and exact semantics |
 | [How it works](docs/HOW_IT_WORKS.md) | each stage and pass explained, with likely viva questions |
 | [Development](docs/DEVELOPMENT.md) | layout, testing, adding a pass or an operator |
