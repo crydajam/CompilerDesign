@@ -85,6 +85,7 @@ jobs:
         run: |
           node tools/release.js --base=http://localhost:8080/dist
           $server = Start-Process node tools/serve.js -PassThru -NoNewWindow
+          foreach ($try in 1..50) { try { [void](Invoke-WebRequest -UseBasicParsing http://localhost:8080/dist/SHA256SUMS); break } catch { Start-Sleep -Milliseconds 200 } }
           $env:STRATA_REF = ''
           $out = & ([scriptblock]::Create((Get-Content -Raw dist\run.ps1))) run examples\tour.strata
           Add-Content dist\strata.mjs 'console.log("changed")'
