@@ -1,6 +1,9 @@
 // The terminal app. `App` holds the state, takes keys and returns rows of text, so
 // tests can drive it without a terminal. `start` connects it to a real one.
 
+import { writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { resolve } from 'node:path';
 import { emitKeypressEvents } from 'node:readline';
 import { compile, frontend, LEVELS } from '../src/compiler.js';
 import { PASSES } from '../src/optimizer.js';
@@ -20,13 +23,16 @@ const cycle = (list, value, by = 1) => list[(list.indexOf(value) + by + list.len
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
 
 export class App {
-  constructor({ columns = 100, rows = 30, source, name, runtime = '', onChange = () => {}, onQuit = () => {} } = {}) {
-    Object.assign(this, { columns, rows, runtime, onChange, onQuit });
+  // `save(name, text, replace)` writes a file; see saveFile below.
+  constructor({ columns = 100, rows = 30, source, name, runtime = '', save = saveFile, onChange = () => {}, onQuit = () => {} } = {}) {
+    Object.assign(this, { columns, rows, runtime, save, onChange, onQuit });
     this.S = { stage: 'optimizer', fn: 'main', passes: [...LEVELS[2]], form: 'opt', heat: false, machine: null, problem: 'liveness', sweep: 1,
       step: 0, regs: INT_POOL.length, bank: 'ints', regStep: Infinity, hex: false, ran: null };
     this.focus = 'stage';
     this.overlay = null;  // 'programs', 'passes' or 'help'
     this.choice = 0;
+    this.prompt = null;   // { text, exists, error } while asking for a file name
+    this.message = '';    // shown in the last row until the next key
     this.stageRows = 1;
     this.top = 0; this.left = 0;             // scroll position of the stage
     this.codeTop = 0; this.codeLeft = 0;     // and of the source
@@ -40,6 +46,9 @@ export class App {
   load(source, name) {
     this.lines = source.replace(/\r\n?/g, '\n').split('\n');
     this.name = name;
+    // The name to offer when saving. A file is replaced without asking only if this run wrote it.
+    this.file = SAMPLES.some(s => s.name === name) ? `${SAMPLES.find(s => s.name === name).id}.strata` : name === 'Your program' ? 'program.strata' : name;
+    this.wrote = null;
     this.row = 0; this.col = 0; this.codeTop = 0; this.codeLeft = 0;
     this.undo = [];
     Object.assign(this.S, { fn: name === 'Register pressure' ? 'mix' : 'main', step: 0, regStep: Infinity });
@@ -99,10 +108,13 @@ export class App {
   // `ch` is the typed text, `key` is what node:readline makes of it.
   key(ch, key = {}) {
     const name = key.name ?? ch;
-    if (name === 'paste-start') { this.pasting = true; if (this.focus === 'source') this.remember(); return; }
-    if (name === 'paste-end') { this.pasting = false; if (this.focus === 'source') this.edited(); return; }
+    this.message = '';
+    if (this.prompt && name !== 'paste-start' && name !== 'paste-end' && !(key.ctrl && (name === 'c' || name === 'q'))) return this.promptKey(ch, key, name);
+    if (name === 'paste-start') { this.pasting = true; if (this.focus === 'source' && !this.prompt) this.remember(); return; }
+    if (name === 'paste-end') { this.pasting = false; if (this.focus === 'source' && !this.prompt) this.edited(); return; }
     if (this.pasting) { if (this.focus === 'source') this.type(name === 'return' || name === 'enter' ? '\n' : name === 'tab' ? '  ' : ch ?? ''); return; }
     if (key.ctrl && (name === 'c' || name === 'q')) return this.onQuit();
+    if (key.ctrl && name === 's') { this.overlay = null; this.prompt = { text: this.file, exists: false, error: '' }; return; }
     if (key.ctrl && name === 'r') { this.focus = 'stage'; this.recompile(); return this.go('output'); }
     if (this.overlay) return this.overlayKey(ch, name);
     if (name === 'tab') { this.focus = this.focus === 'stage' ? 'source' : 'stage'; if (this.pending) this.recompile(); return; }
@@ -164,6 +176,27 @@ export class App {
         if (S.step >= R.steps.length - 1) S.step = 0;
         this.timer = setInterval(() => { if (!this.advance(1)) this.stop(); this.stale = true; this.onChange(); }, 1500);
     }
+  }
+
+  // Asks for a file name. Enter saves; a second Enter confirms replacing a file.
+  promptKey(ch, key, name) {
+    const p = this.prompt;
+    if (name === 'escape') { this.prompt = null; this.message = 'Not saved'; return; }
+    if (name === 'return' || name === 'enter') {
+      if (this.pasting || !p.text.trim()) return;
+      const { path, exists, error } = this.save(p.text.trim(), this.source, p.exists || p.text === this.wrote);
+      if (exists) { p.exists = true; return; }
+      if (error) { p.error = error; return; }
+      this.prompt = null;
+      this.file = this.wrote = p.text;
+      this.message = `Saved ${path}`;
+      return;
+    }
+    const before = p.text;
+    if (name === 'backspace') p.text = [...p.text].slice(0, -1).join('');
+    else if (key.ctrl && name === 'u') p.text = '';
+    else if (!key.ctrl && !key.meta && ch && !/[\x00-\x1f\x7f]/.test(ch)) p.text += ch;
+    if (p.text !== before) { p.exists = false; p.error = ''; }
   }
 
   overlayKey(ch, name) {
@@ -326,13 +359,23 @@ export class App {
   get hints() {
     const { stage } = this.S;
     if (this.overlay) return this.overlay === 'help' ? '↑↓ scroll  Esc close' : this.overlay === 'programs' ? '↑↓ choose  Enter open  Esc close' : '↑↓ choose  Space on/off  Esc close';
-    if (this.focus === 'source') return 'Editing  Esc back to the stages  Ctrl+R run  Ctrl+Z undo  Ctrl+C quit';
+    if (this.focus === 'source') return 'Editing  Esc stages  Ctrl+S save  Ctrl+R run  Ctrl+Z undo  Ctrl+C quit';
     const own = { graph: 'v form  c counts  s step  b block  x stop', dataflow: '←→ sweep  v problem', optimizer: `←→ pass  Space ${this.timer ? 'pause' : 'play'}  t passes`,
       registers: '←→ step  -+ registers  v bank', riscv: '-+ registers', wasm: 'v text/bytes' }[stage];
     // Drop the least important ones until the rest fit.
-    const list = [own, this.functions.length > 1 && 'f function', 'p program', 'o level', 'r run', '1-9 stage', 'Tab edit', '? help', 'q quit'].filter(Boolean);
-    for (const extra of ['o level', 'r run', 'p program', 'f function', own]) if (width(list.join('  ')) > this.columns && list.includes(extra)) list.splice(list.indexOf(extra), 1);
+    const list = [own, this.functions.length > 1 && 'f function', 'p program', 'o level', 'r run', 'Ctrl+S save', '1-9 stage', 'Tab edit', '? help', 'q quit'].filter(Boolean);
+    for (const extra of ['Ctrl+S save', 'o level', 'r run', 'p program', 'f function', own]) if (width(list.join('  ')) > this.columns && list.includes(extra)) list.splice(list.indexOf(extra), 1);
     return list.join('  ');
+  }
+
+  // The last row: a question, a message or the keys.
+  footer() {
+    const { prompt: p, columns: w } = this;
+    if (!p) return { row: this.message ? clean(this.message) : dim(this.hints), x: null };
+    const label = 'Save as: ', note = p.error ? red(clean(p.error)) : p.exists ? yellow('It exists. Enter replaces it, Esc cancels.') : dim('Enter saves, Esc cancels');
+    // The end of the name matters most, so keep that in view.
+    const text = clean(p.text), room = Math.max(8, w - label.length - 3 - width(note)), from = Math.max(0, width(text) - room);
+    return { row: `${bold(label)}${fit(text, Math.min(room, width(text)), from)}   ${note}`, x: label.length + Math.min(room, width(text)) };
   }
 
   // All rows of the screen, and where the text cursor is (or null).
@@ -345,17 +388,31 @@ export class App {
     const stage = this.split || !source ? this.stagePane(this.split ? w - left - 1 : w, rows) : null;
     const body = source && stage ? source.map((l, i) => l + dim('│') + stage[i]) : source ?? stage;
     const editing = this.focus === 'source' && !this.overlay;
-    return { rows: [...head, ...body, fit(dim(this.hints), w)], cursor: editing ? { x: this.cursor.x, y: head.length + this.cursor.y } : null };
+    const last = this.footer(), cursor = last.x !== null ? { x: Math.min(last.x, w - 1), y: h - 1 } : editing ? { x: this.cursor.x, y: head.length + this.cursor.y } : null;
+    return { rows: [...head, ...body, fit(last.row, w)], cursor };
   }
 }
 
 const help = (runtime, w) => [
   ...[['1-9', 'go to a stage'], ['↑ ↓ PgUp PgDn', 'scroll'], ['Shift+← →', 'scroll sideways'], ['Tab', 'edit the program, or come back'], ['[ ]', 'move the marked source line'],
-    ['p', 'choose a program'], ['o', 'next optimization level'], ['t', 'turn passes on or off'], ['f F', 'next or previous function'], ['r, Ctrl+R', 'run and compare'], ['q, Ctrl+C', 'quit'], ['', ''],
+    ['p', 'choose a program'], ['o', 'next optimization level'], ['t', 'turn passes on or off'], ['f F', 'next or previous function'], ['r, Ctrl+R', 'run and compare'], ['Ctrl+S', 'save the program to a file'], ['q, Ctrl+C', 'quit'], ['', ''],
     ['← →', 'optimizer pass, data-flow sweep or register step'], ['Space', 'play the optimizer passes'], ['v', 'other form of the current stage'], ['- +', 'fewer or more registers'],
     ['c', 'execution counts in the flow graph'], ['s b x', 'one instruction, one block, stop']].map(([k, what]) => `${bold(k)}${' '.repeat(16 - width(k))}${what}`),
-  '', ...wrap('The yellow bar marks a source line and everything that came from it.', w), ...wrap('Nothing is saved: the program you type is gone when you quit.', w), '', ...wrap(runtime, w).map(dim),
+  '', ...wrap('The yellow bar marks a source line and everything that came from it.', w), ...wrap('Nothing is saved unless you press Ctrl+S: the program you type is gone when you quit.', w), '', ...wrap(runtime, w).map(dim),
 ];
+
+// Writes one file, relative to the folder Strata was started in. It never replaces
+// a file unless told to. Returns { path }, { exists } or { error }.
+export function saveFile(name, text, replace = false) {
+  const path = resolve(name.replace(/^~(?=$|[\\/])/, () => homedir()));
+  try {
+    writeFileSync(path, text.endsWith('\n') ? text : text + '\n', { flag: replace ? 'w' : 'wx' });
+    return { path };
+  } catch (e) {
+    if (e.code === 'EEXIST') return { exists: true };
+    return { error: { ENOENT: 'That folder does not exist', EACCES: 'You may not write there', EPERM: 'You may not write there', EROFS: 'That disk is read-only', EISDIR: 'That is a folder', ENOSPC: 'The disk is full' }[e.code] ?? `Cannot save: ${e.code ?? e.message}` };
+  }
+}
 
 // ---- Terminal ------------------------------------------------------------------------------
 

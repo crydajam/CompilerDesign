@@ -96,6 +96,7 @@
     if (-not $app -and $release -and -not $env:STRATA_REF) {
       $app = Join-Path $folder 'strata.mjs'
       try { Get-File $releaseUrl $app } catch {
+        [IO.File]::Delete($app) # part of a download that was cut off
         # A private repository answers "not found". The GitHub CLI knows who you are.
         if (Get-Command gh -ErrorAction SilentlyContinue) { gh release download $release -R $repo -p strata.mjs -O $app --clobber }
         if (-not (Test-Path $app)) { throw "cannot download Strata $release. If $repo is private, install the GitHub CLI and run 'gh auth login'" }

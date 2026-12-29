@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { App } from '../tui/app.js';
+import { App, saveFile } from '../tui/app.js';
 import { fit, width, wrap, clean } from '../tui/text.js';
 import { SAMPLES } from '../src/samples.js';
 import { inMain } from './helpers.js';
@@ -19,7 +19,7 @@ function whole(app, what) {
   const { rows, cursor } = app.frame();
   assert.equal(rows.length, app.rows, what);
   rows.forEach((r, i) => { assert.equal(width(r), app.columns, `${what}, row ${i}: ${strip(r)}`); assert.doesNotMatch(strip(r), /[\x00-\x1f\x7f-\x9f]/, `${what}, row ${i}`); });
-  if (cursor) assert.ok(cursor.x >= 0 && cursor.x < app.columns && cursor.y >= 0 && cursor.y < app.rows - 1, `${what}, cursor ${cursor.x},${cursor.y}`);
+  if (cursor) assert.ok(cursor.x >= 0 && cursor.x < app.columns && cursor.y >= 0 && cursor.y < app.rows - (app.prompt ? 0 : 1), `${what}, cursor ${cursor.x},${cursor.y}`);
 }
 
 test('text is measured and cut by screen columns', () => {
@@ -92,6 +92,37 @@ test('the program can be edited', () => {
   whole(app, 'after editing');
   assert.equal(app.focus, 'stage');
   app.close();
+});
+
+test('Ctrl+S saves one file, and asks before replacing another', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'strata-test-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const app = new App({ columns: 100, rows: 30, source: 'fn main() {\n}', save: (name, ...rest) => saveFile(join(dir, name), ...rest) });
+  const save = () => app.key('\x13', { name: 's', ctrl: true }), last = () => strip(app.frame().rows.at(-1));
+  const rename = name => { app.key('\x15', { name: 'u', ctrl: true }); press(app, ...name); };
+  // Nothing is written without Enter, and keys go to the name instead of the app.
+  save(); assert.match(last(), /^Save as: program\.strata/); press(app, 'q', '9'); assert.equal(app.S.stage, 'optimizer');
+  whole(app, 'asking for a name');
+  press(app, 'escape'); assert.match(last(), /^Not saved/); assert.deepEqual(readdirSync(dir), []);
+  // A new file, then the same one again after an edit.
+  save(); press(app, 'return'); assert.match(last(), /^Saved .*program\.strata/);
+  assert.equal(readFileSync(join(dir, 'program.strata'), 'utf8'), 'fn main() {\n}\n');
+  press(app, 'tab', 'end', ' '); save(); press(app, 'return'); assert.match(last(), /^Saved/);
+  assert.equal(readFileSync(join(dir, 'program.strata'), 'utf8'), 'fn main() { \n}\n');
+  // Somebody else's file needs a second Enter; changing the name takes that back.
+  writeFileSync(join(dir, 'mine.txt'), 'keep');
+  save(); rename('mine.txt'); press(app, 'return'); assert.match(last(), /It exists/); whole(app, 'asking to replace');
+  press(app, 'x', 'backspace', 'return'); assert.match(last(), /It exists/);
+  press(app, 'escape'); assert.equal(readFileSync(join(dir, 'mine.txt'), 'utf8'), 'keep');
+  save(); rename('mine.txt'); press(app, 'return', 'return'); assert.match(last(), /^Saved/);
+  assert.equal(readFileSync(join(dir, 'mine.txt'), 'utf8'), 'fn main() { \n}\n');
+  save(); rename('no/such/folder'); press(app, 'return'); assert.match(last(), /That folder does not exist/);
+  for (const columns of [40, 60]) { app.columns = columns; rename('a-very-long-name-'.repeat(8)); whole(app, `long name, ${columns}`); press(app, 'return'); whole(app, `after Enter, ${columns}`); }
+  app.close();
+  // An example is offered under its own name and never counts as already saved.
+  const sample = new App();
+  sample.key('\x13', { name: 's', ctrl: true }); assert.match(strip(sample.frame().rows.at(-1)), /^Save as: tour\.strata/);
+  sample.close();
 });
 
 test('a program cannot send escape codes to the terminal', async () => {

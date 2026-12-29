@@ -6,7 +6,7 @@ Every stage of the [visualizer](VISUALIZER.md), without a browser. Start it with
 
 The program is on the left and the current stage on the right. The yellow bar marks one source line and everything that came from it. In a window narrower than 90 columns you see one side at a time.
 
-**Nothing is saved.** The program you type is gone when you quit.
+**Nothing is saved unless you press `Ctrl+S`.** Otherwise the program you type is gone when you quit.
 
 ## Keys
 
@@ -27,10 +27,13 @@ The program is on the left and the current stage on the right. The yellow bar ma
 | `↑` `↓` `PgUp` `PgDn`, `Shift`+`←` `→` | scroll |
 | `p` | choose an example program |
 | `r`, or `Ctrl+R` while editing | run and compare the levels |
+| `Ctrl+S` | save the program to a file |
 | `?` | help, including where the app is running from |
 | `q`, or `Ctrl+C` anywhere | quit |
 
-While editing, `Ctrl+Z` undoes. To open your own file, use `sh run.sh tui program.strata`. The file is only read, never changed.
+While editing, `Ctrl+Z` undoes. To open your own file, use `sh run.sh tui program.strata`. It changes only if you save over it.
+
+`Ctrl+S` asks for a name and writes that one file, in the folder where you started Strata unless you give another. If the file exists, it asks before replacing it. A file you saved in the same run is replaced without asking.
 
 ## What the launcher does
 
@@ -45,6 +48,7 @@ What can remain:
 
 - If the launcher itself is killed, or on Windows if you close the window instead of quitting, the folder stays. The next run deletes it.
 - Your shell may keep the command in its history.
+- Files you saved with `Ctrl+S` stay, of course.
 
 ## Other uses
 

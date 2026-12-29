@@ -122,7 +122,6 @@ main() {
   trap 'exit 129' HUP
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  umask 077
   sweep
 
   case $0 in *run.sh) here=$(cd "$(dirname "$0")" && pwd); [ -f "$here/bin/strata.js" ] && APP=$here/bin/strata.js ;; esac

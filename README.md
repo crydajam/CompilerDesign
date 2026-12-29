@@ -14,28 +14,28 @@ fn main() {
 
 ## Run it without installing anything
 
-One command starts Strata as a terminal app. When you quit, everything it downloaded is deleted.
+One command starts Strata as a terminal app. When you quit, everything it downloaded is deleted. Press `Ctrl+S` first if you want to keep a program you typed.
 
 Linux, macOS and WSL:
 
 ```bash
-curl -fsSL https://github.com/crydajam/CompilerDesign/releases/download/v1.0.0/run.sh | sh
+curl -fsSL https://github.com/crydajam/CompilerDesign/releases/download/v1.1.0/run.sh | sh
 ```
 
 Windows PowerShell:
 
 ```powershell
-irm https://github.com/crydajam/CompilerDesign/releases/download/v1.0.0/run.ps1 | iex
+irm https://github.com/crydajam/CompilerDesign/releases/download/v1.1.0/run.ps1 | iex
 ```
 
 **While this repository is private**, those addresses answer "not found". Use the [GitHub CLI](https://cli.github.com), signed in to an account with access:
 
 ```bash
-gh release download v1.0.0 -R crydajam/CompilerDesign -p run.sh -O - | sh
+gh release download v1.1.0 -R crydajam/CompilerDesign -p run.sh -O - | sh
 ```
 
 ```powershell
-(gh release download v1.0.0 -R crydajam/CompilerDesign -p run.ps1 -O -) -join "`n" | iex
+(gh release download v1.1.0 -R crydajam/CompilerDesign -p run.ps1 -O -) -join "`n" | iex
 ```
 
 Each command names one [release](https://github.com/crydajam/CompilerDesign/releases) and checks what it downloads, so it keeps running the same version.
