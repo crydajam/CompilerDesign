@@ -95,6 +95,10 @@ The *Launchers* check on pull requests runs both without an installed Node.js on
 
 `tools/release.js` joins the modules into `strata.mjs` itself, so there is no bundler to install. It understands only the import and export forms the project uses now, and stops with the line it cannot handle. The same source always gives the same file.
 
+## The website
+
+The *Website* workflow publishes `index.html`, `web/` and `src/` to GitHub Pages when a change to them reaches `main`. The page is plain files with relative addresses, so there is no build step. It shows the newest `main`, not the last release.
+
 ## Adding an example
 
 Add it to `src/samples.js`, then run `npm run examples`. A test fails if the two differ.

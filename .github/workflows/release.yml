@@ -48,7 +48,7 @@ jobs:
             echo '```bash'; echo "curl -fsSL https://github.com/$GH_REPO/releases/download/$TAG/run.sh | sh"; echo '```'; echo
             echo 'Windows PowerShell:'; echo
             echo '```powershell'; echo "irm https://github.com/$GH_REPO/releases/download/$TAG/run.ps1 | iex"; echo '```'; echo
-            echo 'While the repository is private, use the GitHub CLI commands in the README.'
+            echo 'Or use it in your browser: https://crydajam.github.io/CompilerDesign/'
           } > notes.md
           gh release create "$TAG" dist/strata.mjs dist/run.sh dist/run.ps1 dist/SHA256SUMS --target "$GITHUB_SHA" --title "Strata ${TAG#v}" --notes-file notes.md
 
