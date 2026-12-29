@@ -1,6 +1,6 @@
 # A tour of the visualizer
 
-Start it with `npm start` and open http://localhost:8080. The program is on the left. The map at the top is the compiler: each station shows one stage of the same program.
+Open [the website](https://crydajam.github.io/CompilerDesign/), or run `npm start` and open http://localhost:8080. The compiler runs in your browser, so the program you type is not sent anywhere. The program is on the left. The map at the top is the compiler: each station shows one stage of the same program.
 
 Three things work everywhere:
 

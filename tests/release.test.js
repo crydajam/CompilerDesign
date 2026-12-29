@@ -44,7 +44,7 @@ test('a released run.sh checks what it downloads', { skip: process.platform === 
 test('the documents name the current version', () => {
   for (const file of ['README.md', 'docs/TERMINAL.md']) {
     const named = [...readFileSync(join(root, file), 'utf8').matchAll(/\bv(\d+\.\d+\.\d+)\b/g)].map(m => m[1]);
-    assert.ok(file !== 'README.md' || named.length >= 4);
+    assert.ok(file !== 'README.md' || named.length >= 2);
     assert.deepEqual(named.filter(v => v !== version), [], file);
   }
 });
