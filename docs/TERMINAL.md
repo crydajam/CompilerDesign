@@ -36,7 +36,7 @@ While editing, `Ctrl+Z` undoes. To open your own file, use `sh run.sh tui progra
 
 1. **Looks for Node.js 22 or newer.** If you have it, that one is used.
 2. **Otherwise downloads the official Node.js** from nodejs.org for your system, about 30 MB (55 MB without `xz`). It checks the file against the published SHA-256 and unpacks only the program itself, about 120 MB. There is no npm.
-3. **Downloads Strata**, under 1 MB, unless you started it from a copy of the project.
+3. **Downloads Strata**, one file of about 210 KB, unless you started it from a copy of the project. The launcher of a release knows the SHA-256 of that file and stops if it differs.
 4. **Starts the app**, and deletes its folder when the app ends.
 
 Everything is in one folder named `strata.` and some random characters, in the system's temporary directory. Only you can read it on Linux and macOS. The launcher uses no package manager and no administrator rights. It does not change `PATH`, the registry or any settings.
@@ -54,7 +54,9 @@ Any command of `bin/strata.js` works the same way:
 sh run.sh run examples/tour.strata
 ```
 
-Two environment variables change the launcher: `STRATA_REF` runs another branch, and `STRATA_RUNTIME=portable` ignores the installed Node.js.
+A release also holds `strata.mjs`, the command line and the terminal app in one file. With Node.js 22 or newer, `node strata.mjs` is all you need.
+
+Two environment variables change the launcher: `STRATA_REF` runs the source of a branch instead of a release, and `STRATA_RUNTIME=portable` ignores the installed Node.js.
 
 ## Limits
 

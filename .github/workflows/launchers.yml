@@ -3,7 +3,7 @@ name: Launchers
 
 on:
   pull_request:
-    paths: [run.sh, run.ps1, 'bin/**', 'src/**', 'tui/**', 'tests/**', .github/workflows/launchers.yml]
+    paths: [run.sh, run.ps1, 'bin/**', 'src/**', 'tui/**', 'tests/**', tools/release.js, package.json, .github/workflows/launchers.yml]
 
 permissions:
   contents: read
@@ -31,6 +31,10 @@ jobs:
         run: sh run.sh run examples/tour.strata | grep 'sum to 1000 is 500500'
       - name: Download everything, as with curl | sh
         run: cat run.sh | sh -s -- run examples/tour.strata | grep 'sum to 1000 is 500500'
+      - name: Build a release and run its launcher
+        run: |
+          node tools/release.js --base="file://$PWD/dist"
+          cat dist/run.sh | STRATA_REF= sh -s -- run examples/tour.strata | grep 'sum to 1000 is 500500'
       - name: Open the terminal app and quit
         run: |
           if [ "$RUNNER_OS" = macOS ]; then set -- script -q /dev/null sh run.sh; else set -- script -qec 'sh run.sh' /dev/null; fi
@@ -76,6 +80,19 @@ jobs:
           if ($LASTEXITCODE -ne 2) { throw "expected exit code 2, got $LASTEXITCODE" }
           $out = & ([scriptblock]::Create((Get-Content -Raw run.ps1))) run examples\tour.strata
           if ("$out" -notmatch 'sum to 1000 is 500500') { throw "wrong output: $out" }
+          exit 0
+      - name: Build a release and run its launcher
+        run: |
+          node tools/release.js --base=http://localhost:8080/dist
+          $server = Start-Process node tools/serve.js -PassThru -NoNewWindow
+          $env:STRATA_REF = ''
+          $out = & ([scriptblock]::Create((Get-Content -Raw dist\run.ps1))) run examples\tour.strata
+          Add-Content dist\strata.mjs 'console.log("changed")'
+          $changed = & ([scriptblock]::Create((Get-Content -Raw dist\run.ps1))) run examples\tour.strata
+          $code = $LASTEXITCODE
+          Stop-Process $server
+          if ("$out" -notmatch 'sum to 1000 is 500500') { throw "wrong output: $out" }
+          if ($changed -or $code -ne 1) { throw "ran a changed file: $changed" }
           exit 0
       - name: Clear up after a run that was cut off
         run: |

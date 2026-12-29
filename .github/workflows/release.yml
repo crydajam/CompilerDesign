@@ -1,0 +1,77 @@
+# Publishes a release when the version in package.json on main has none yet.
+# So: raise the version in a pull request, and merging it makes the release.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # to create the release and its tag
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Is this version new?
+        id: version
+        run: |
+          tag="v$(node -p 'require("./package.json").version')"
+          if gh release list --limit 1000 --json tagName --jq '.[].tagName' > tags.txt && ! grep -qxF "$tag" tags.txt; then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          else
+            echo "$tag is already released, or the releases could not be read."
+          fi
+      - name: Test and build
+        if: steps.version.outputs.tag
+        run: npm test && npm run release
+      - name: Publish
+        if: steps.version.outputs.tag
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          {
+            echo 'Linux, macOS and WSL:'; echo
+            echo '```bash'; echo "curl -fsSL https://github.com/$GH_REPO/releases/download/$TAG/run.sh | sh"; echo '```'; echo
+            echo 'Windows PowerShell:'; echo
+            echo '```powershell'; echo "irm https://github.com/$GH_REPO/releases/download/$TAG/run.ps1 | iex"; echo '```'; echo
+            echo 'While the repository is private, use the GitHub CLI commands in the README.'
+          } > notes.md
+          gh release create "$TAG" dist/strata.mjs dist/run.sh dist/run.ps1 dist/SHA256SUMS --target "$GITHUB_SHA" --title "Strata ${TAG#v}" --notes-file notes.md
+
+  # Use the published release the way a person would.
+  try:
+    needs: publish
+    if: needs.publish.outputs.tag
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      STRATA_RUNTIME: portable
+      TAG: ${{ needs.publish.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6 # for the example program
+      - if: runner.os != 'Windows'
+        run: gh release download "$TAG" -p run.sh -O - | sh -s -- run examples/tour.strata | grep 'sum to 1000 is 500500'
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $script = (gh release download $env:TAG -p run.ps1 -O -) -join "`n"
+          $out = & ([scriptblock]::Create($script)) run examples\tour.strata
+          if ("$out" -notmatch 'sum to 1000 is 500500') { throw "wrong output: $out" }

@@ -8,7 +8,7 @@
 # private temporary folder that is deleted on exit. It uses no package manager
 # and no administrator rights, and changes no settings.
 #
-# $env:STRATA_REF = 'branch'         run another branch
+# $env:STRATA_REF = 'branch'         run the source of a branch instead of a release
 # $env:STRATA_RUNTIME = 'portable'   ignore the installed Node.js
 
 # Everything is in a script block, so that `irm ... | iex` leaves nothing behind in your session.
@@ -18,6 +18,10 @@
   $repo = 'crydajam/CompilerDesign'
   $ref = if ($env:STRATA_REF) { $env:STRATA_REF } else { 'main' }
   $need = 22
+  # tools/release.js fills these in. A released launcher runs exactly one version.
+  $release = ''
+  $releaseUrl = ''
+  $releaseSum = ''
   $temp = [IO.Path]::GetTempPath()
   $folder = $null; $app = $null; $node = $null; $code = 0
   $oldNote = $env:STRATA_NOTE
@@ -58,7 +62,7 @@
       } catch { }
     }
 
-    if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'bin/strata.js'))) { $app = $PSScriptRoot }
+    if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'bin/strata.js'))) { $app = Join-Path $PSScriptRoot 'bin/strata.js' }
     $installed = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($installed -and $env:STRATA_RUNTIME -ne 'portable') {
       if ("$(& $installed.Source --version)" -match '^v(\d+)' -and [int]$Matches[1] -ge $need) { $node = $installed.Source }
@@ -89,6 +93,16 @@
       $note = 'Running on a portable Node.js.'
     }
 
+    if (-not $app -and $release -and -not $env:STRATA_REF) {
+      $app = Join-Path $folder 'strata.mjs'
+      try { Get-File $releaseUrl $app } catch {
+        # A private repository answers "not found". The GitHub CLI knows who you are.
+        if (Get-Command gh -ErrorAction SilentlyContinue) { gh release download $release -R $repo -p strata.mjs -O $app --clobber }
+        if (-not (Test-Path $app)) { throw "cannot download Strata $release. If $repo is private, install the GitHub CLI and run 'gh auth login'" }
+      }
+      if ((Get-FileHash $app -Algorithm SHA256).Hash -ne $releaseSum) { throw 'the Strata download does not match its checksum' }
+      $note = "Strata $release. $note"
+    }
     if (-not $app) {
       $zip = Join-Path $folder 'src.zip'
       try { Get-File "https://codeload.github.com/$repo/zip/$ref" $zip } catch {
@@ -97,13 +111,13 @@
         if (-not $token) { throw "cannot download $repo ($ref). If it is private, install the GitHub CLI and run 'gh auth login'" }
         Invoke-WebRequest -UseBasicParsing -Uri "https://api.github.com/repos/$repo/zipball/$ref" -Headers @{ Authorization = "Bearer $token" } -OutFile $zip
       }
-      $app = Join-Path $folder 'app'
-      Expand-Entries $zip $app '^(bin|src|tui|examples)/|^package\.json$'
+      $app = Join-Path $folder 'app/bin/strata.js'
+      Expand-Entries $zip (Join-Path $folder 'app') '^(bin|src|tui|examples)/|^package\.json$'
     }
     $env:STRATA_NOTE = if ($folder) { "$note Everything downloaded is in $folder, which is deleted when you quit." } else { "$note Nothing was downloaded." }
 
     $rest = @(if ($args.Count) { $args } else { 'tui' }) # @() keeps a single word from being split into letters
-    & $node (Join-Path $app 'bin/strata.js') @rest
+    & $node $app @rest
     $code = $LASTEXITCODE
   } catch {
     Write-Host "strata: $($_.Exception.Message)" -ForegroundColor Red

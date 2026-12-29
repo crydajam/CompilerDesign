@@ -10,6 +10,7 @@
     "tui": "node bin/strata.js tui",
     "test": "node --test tests/*.test.js",
     "fuzz": "node tools/fuzz.js",
+    "release": "node tools/release.js",
     "examples": "node tools/export_examples.js",
     "verify:riscv": "python3 tools/verify_riscv.py"
   },

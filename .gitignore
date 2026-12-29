@@ -1,5 +1,6 @@
-# Output of `strata wasm`
+# Output of `strata wasm` and `npm run release`
 *.wasm
+dist/
 
 # Tools
 node_modules/
