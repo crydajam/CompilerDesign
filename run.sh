@@ -9,11 +9,15 @@
 # private temporary folder that is deleted on exit. It uses no package manager
 # and no administrator rights, and changes no settings.
 #
-# STRATA_REF=branch        run another branch
+# STRATA_REF=branch        run the source of a branch instead of a release
 # STRATA_RUNTIME=portable  ignore the installed Node.js
 
 REPO=crydajam/CompilerDesign
 REF=${STRATA_REF:-main}
+# tools/release.js fills these in. A released launcher runs exactly one version.
+RELEASE=''
+RELEASE_URL=''
+RELEASE_SUM=''
 NODE_DIST=https://nodejs.org/dist
 NEED=22
 
@@ -92,6 +96,15 @@ get_node() {
   }
 }
 
+get_release() {
+  APP=$OURS/strata.mjs
+  if ! fetch "$RELEASE_URL" "$APP" 2>/dev/null; then
+    # A private repository answers "not found". The GitHub CLI knows who you are.
+    { have gh && gh release download "$RELEASE" -R "$REPO" -p strata.mjs -O "$APP" --clobber 2>/dev/null; } ||
+      die "cannot download Strata $RELEASE. If $REPO is private, install the GitHub CLI and run 'gh auth login'"
+  fi
+  [ "$(sha256 "$APP")" = "$RELEASE_SUM" ] || die "the Strata download does not match its checksum"
+}
 get_source() {
   if ! fetch "https://codeload.github.com/$REPO/tar.gz/$REF" "$OURS/src.tar" 2>/dev/null; then
     # A private repository answers "not found". The GitHub CLI knows who you are.
@@ -99,7 +112,7 @@ get_source() {
       die "cannot download $REPO ($REF). If it is private, install the GitHub CLI and run 'gh auth login'"
   fi
   mkdir "$OURS/app" && tar -x -z -f "$OURS/src.tar" -C "$OURS/app" || die "cannot unpack Strata"
-  for d in "$OURS"/app/*/; do APP=${d%/}; done
+  for d in "$OURS"/app/*/; do APP=${d}bin/strata.js; done
 }
 
 # Everything is in a function, so a download cut short runs nothing.
@@ -112,12 +125,14 @@ main() {
   umask 077
   sweep
 
-  case $0 in *run.sh) here=$(cd "$(dirname "$0")" && pwd); [ -f "$here/bin/strata.js" ] && APP=$here ;; esac
+  case $0 in *run.sh) here=$(cd "$(dirname "$0")" && pwd); [ -f "$here/bin/strata.js" ] && APP=$here/bin/strata.js ;; esac
   if [ "$STRATA_RUNTIME" != portable ] && have node && new_enough node; then NODE=$(command -v node); fi
   if [ -z "$APP" ] || [ -z "$NODE" ]; then make_folder; fi
   if [ -n "$NODE" ]; then STRATA_NOTE="Running on the Node.js you have installed."
   else get_node; STRATA_NOTE="Running on a portable Node.js."; fi
-  [ -n "$APP" ] || get_source
+  if [ -z "$APP" ]; then
+    if [ -n "$RELEASE" ] && [ -z "$STRATA_REF" ]; then get_release; STRATA_NOTE="Strata $RELEASE. $STRATA_NOTE"; else get_source; fi
+  fi
   if [ -n "$OURS" ]; then STRATA_NOTE="$STRATA_NOTE Everything downloaded is in $OURS, which is deleted when you quit."; else STRATA_NOTE="$STRATA_NOTE Nothing was downloaded."; fi
   export STRATA_NOTE
 
@@ -125,8 +140,8 @@ main() {
   # With `curl ... | sh` the script itself is on standard input, so read keys from the terminal.
   if [ "$1" = tui ] && [ ! -t 0 ]; then
     (: < /dev/tty) 2>/dev/null || die "the terminal app needs a terminal"
-    "$NODE" "$APP/bin/strata.js" "$@" < /dev/tty
-  else "$NODE" "$APP/bin/strata.js" "$@"; fi
+    "$NODE" "$APP" "$@" < /dev/tty
+  else "$NODE" "$APP" "$@"; fi
   exit $?
 }
 main "$@"

@@ -20,7 +20,7 @@ tui/                the terminal app
   views.js          one function per stage in VIEWS
   text.js           colors, and measuring and cutting styled text
 tests/              node:test suites
-tools/              server, fuzzer, RISC-V verifier, example export
+tools/              server, fuzzer, RISC-V verifier, example export, release builder
 examples/           the programs from src/samples.js as files
 docs/               documentation
 ```
@@ -35,6 +35,7 @@ The files in `src/` follow the order of the pipeline. The [README](../README.md#
 | `npm run tui` | starts the terminal app |
 | `npm test` | runs every test |
 | `npm run fuzz -- 1000 42` | compares 1000 random programs, starting from seed 42 |
+| `npm run release` | builds the files of a release into `dist/` |
 | `npm run examples` | rewrites `examples/` from `src/samples.js` |
 | `npm run verify:riscv` | checks the RISC-V output in an emulator |
 
@@ -86,6 +87,13 @@ Rules a pass must keep:
 `run.sh` must stay plain POSIX `sh`, and `run.ps1` must work in PowerShell 5.1. Only one function in each deletes a folder (`wipe`, `Remove-Ours`), and it refuses anything that is not a folder the launcher made. Keep it that way.
 
 The *Launchers* check on pull requests runs both without an installed Node.js on Linux, Alpine, macOS and Windows, and fails if a folder is left behind.
+
+## Making a release
+
+1. In a pull request, raise `version` in `package.json` and the version in the README commands. A test fails if they differ.
+2. Merge it. The *Release* workflow sees a version without a release, runs the tests, builds the files and publishes them. Then it runs the published launchers on Linux and Windows.
+
+`tools/release.js` joins the modules into `strata.mjs` itself, so there is no bundler to install. It understands only the import and export forms the project uses now, and stops with the line it cannot handle. The same source always gives the same file.
 
 ## Adding an example
 
