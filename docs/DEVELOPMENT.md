@@ -41,6 +41,10 @@ The files in `src/` follow the order of the pipeline. The [README](../README.md#
 
 `verify:riscv` also needs Python 3, clang, lld and `pip install unicorn`.
 
+The *Tests* check runs `npm test` on every pull request.
+
+To work without installing anything, open the repository in a GitHub Codespace. `.devcontainer/` sets up Node.js 22 and opens the visualizer after `npm start`.
+
 ## How correctness is checked
 
 One idea does most of the work: **the unoptimized program, run by the IR interpreter, is the reference**. Everything else must give the same output and the same runtime error on the same line.

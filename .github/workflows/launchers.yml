@@ -42,9 +42,6 @@ jobs:
           grep -q Optimizer screen.txt && grep -q 'Estimated cycles' screen.txt
       - name: Nothing is left behind
         run: "! ls -d \"${TMPDIR:-/tmp}\"/strata.* /tmp/strata.* 2>/dev/null | grep ."
-      - name: Tests
-        if: runner.os == 'Linux'
-        run: STRATA_RUNTIME= npm test
 
   alpine:
     runs-on: ubuntu-latest
