@@ -124,3 +124,7 @@ The unoptimized program, run by the IR interpreter, is the reference. Every leve
 | [How it works](docs/HOW_IT_WORKS.md) | each stage and pass explained, with likely viva questions |
 | [Development](docs/DEVELOPMENT.md) | layout, testing, adding a pass or an operator |
 | [Examples](examples/README.md) | what each sample program is for |
+
+## License
+
+Strata is under the [MIT license](LICENSE).
